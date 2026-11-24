@@ -1,0 +1,12 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {gears,calibrate,step}=require('../../malth-control/shifter-math.js');const {encodeProfile}=require('../device-protocol.cjs');
+function fixture(mirror=false){const s={};gears.forEach((g,i)=>{s[`gear${g}XCfg`]=mirror?700-Math.floor(i/2)*70:400+Math.floor(i/2)*70;s[`gear${g}YCfg`]=i%2?550:450;});return s;}
+test('calibração estreita ajusta as zonas e envia limites/pontos ao firmware',()=>{const s=fixture(),c=calibrate(s);assert.deepEqual(c,{xLowCfg:435,xMidCfg:505,xHighCfg:575,yLowCfg:483,yHighCfg:517,xMinCfg:400,xMaxCfg:610,yMinCfg:450,yMaxCfg:550});const p=encodeProfile({settings:{...s,...c}});assert.deepEqual(p.slice(26,31),[483,517,435,505,575]);assert.deepEqual(p.slice(31,35),[400,450,400,550]);});
+test('colunas invertidas conservam marchas e ordenam as linhas X',()=>{const c=calibrate(fixture(true));assert.deepEqual([c.xLowCfg,c.xMidCfg,c.xHighCfg],[525,595,665]);});
+test('capturas repetidas e fileiras sobrepostas são recusadas',()=>{const s=fixture();s.gear3XCfg=s.gear4XCfg=400;assert.throws(()=>calibrate(s),/colunas/);const t=fixture();t.gear1YCfg=t.gear2YCfg=500;assert.throws(()=>calibrate(t),/fileiras/);});
+test('prévia sequencial permite R N 1 e preserva os extremos',()=>{assert.deepEqual([step(0,2),step(8,2),step(8,1),step(0,1),step(1,2),step(7,1),step(3,0)],[8,8,0,1,0,7,3]);});
+const {g27Gears,calibrateG27}=require('../../malth-control/shifter-math.js');const {encodeProfile:enc}=require('../device-protocol.cjs');
+function g27Fixture(){const s={};g27Gears.forEach((g,i)=>{s[`gear${g}XCfg`]=200+Math.floor(i/2)*300;s[`gear${g}YCfg`]=i%2?850:150;});return s;}
+test('G27/G29: seis marchas em três colunas; X superior no fim do curso; R sem captura própria',()=>{const c=calibrateG27(g27Fixture());assert.deepEqual([c.xLowCfg,c.xMidCfg,c.xHighCfg],[350,650,1023]);assert.equal(c.yLowCfg,383);assert.equal(c.yHighCfg,617);assert.deepEqual(g27Gears,['1','2','3','4','5','6']);});
+test('G27/G29: colunas sobrepostas, fileiras sobrepostas são recusadas; X=1023 continua na coluna 5/6',()=>{const s=g27Fixture();s.gear3XCfg=s.gear4XCfg=200;assert.throws(()=>calibrateG27(s),/colunas/);const t=g27Fixture();t.gear1YCfg=t.gear2YCfg=500;assert.throws(()=>calibrateG27(t),/fileiras/);const u=g27Fixture();u.gear5XCfg=u.gear6XCfg=1023;assert(calibrateG27(u).xMidCfg<1023);});
+test('protocolo aceita modo 2 (G27/G29) e recusa modo 3',()=>{const p=enc({settings:{shifterModeCfg:2}});assert(p.includes(2));assert.throws(()=>enc({settings:{shifterModeCfg:3}}),/câmbio/i);});
