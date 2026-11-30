@@ -21,6 +21,8 @@
   let capturedGears = new Set();
   let shifterCalibrationError = '';
   let shifterCalibrationBackup = null;
+  const shifterAxisDraft = new Map();
+  const capturedShifterAxes = new Set();
   const matrixKeys = [];
   let lastMatrixReading;
   let matrixButtonMask = null;
@@ -68,7 +70,7 @@
     ...shifterGearDefaults, yLowCfg: 256, yHighCfg: 768, xLowCfg: 256, xMidCfg: 512, xHighCfg: 768,
     xMinCfg: 0, xMaxCfg: 1023, yMinCfg: 0, yMaxCfg: 1023, shifterCapturedGears: [],
   };
-  const shifterCalibrationKeys = Object.keys(hShifterDefaults);
+  const shifterCalibrationKeys = [...Object.keys(hShifterDefaults), 'shifterAxisRangesCfg'];
   // Sequencial e H-Shifter compartilham a calibração, como antes; o G27/G29 tem a sua.
   const shifterBucket = (mode) => String(mode) === '2' ? 'g27' : 'h';
   const isG27Mode = () => String(activeProfile.settings.shifterModeCfg) === '2';
@@ -147,6 +149,7 @@
     showMatrixCfg: false,
     // Calibrações guardadas de cada câmbio (h = H-Shifter/sequencial, g27 = G27/G29); a ativa fica nas chaves acima.
     shifterCalibrations: {},
+    shifterAxisRangesCfg: {},
     yHighCfg: 768,
     yLowCfg: 256,
     xHighCfg: 768,
@@ -200,13 +203,19 @@
 
   // Mantém só as chaves de calibração conhecidas, com números de 0 a 1023, nos grupos h e g27.
   function sanitizeShifterCalibrations(settings) {
+    const cleanRanges = (ranges) => Object.fromEntries(
+      ['x', 'y'].filter(axis => window.MalthShifterMath.validAxisRange(ranges?.[axis]))
+        .map(axis => [axis, { min: ranges[axis].min, max: ranges[axis].max }])
+    );
+    settings.shifterAxisRangesCfg = cleanRanges(settings.shifterAxisRangesCfg);
     const source = settings.shifterCalibrations, result = {};
     if (source && typeof source === 'object') ['h', 'g27'].forEach((bucket) => {
       const saved = source[bucket];
       if (!saved || typeof saved !== 'object') return;
       const clean = {};
       shifterCalibrationKeys.forEach((key) => {
-        if (key === 'shifterCapturedGears') { if (Array.isArray(saved[key])) clean[key] = saved[key].filter((g) => typeof g === 'string'); }
+        if (key === 'shifterAxisRangesCfg') clean[key] = cleanRanges(saved[key]);
+        else if (key === 'shifterCapturedGears') { if (Array.isArray(saved[key])) clean[key] = saved[key].filter((g) => typeof g === 'string'); }
         else if (Number.isFinite(Number(saved[key])) && saved[key] !== '' && Number(saved[key]) >= 0 && Number(saved[key]) <= 1023) clean[key] = Number(saved[key]);
       });
       result[bucket] = clean;
@@ -280,6 +289,11 @@
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const axisControls = $$('[data-capture-axis]').map(button => {
+    const {captureAxis: axis, endpoint} = button.dataset;
+    const key = `${axis}${endpoint === 'min' ? 'Min' : 'Max'}Cfg`;
+    return {button, axis, endpoint, key, output: $(`.map-thresholds [data-value="${key}"]`)};
+  });
 
   // Appearance is local to this computer, independent of profiles and USB.
   const ACCENT_KEY = 'malth-control-accent-v1';
@@ -560,6 +574,7 @@
     if (isSequential && shifterCalibrationMode) shifterCalibrationMode = false;
     const consolePanel = $('.shifter-console-panel');
     const modePanel = $('.shifter-mode-panel');
+    consolePanel.classList.toggle('is-calibrating', shifterCalibrationMode);
     consolePanel.classList.toggle('is-sequential', isSequential);
     modePanel.classList.toggle('is-sequential', isSequential);
     consolePanel.classList.toggle('is-g27', isG27);
@@ -588,27 +603,26 @@
       yHighGuide: ['top', settings.yHighCfg],
       yLowGuide: ['top', settings.yLowCfg],
     };
-    const mapPercent = (value) => Math.max(0, Math.min(1023, Number(value) || 0)) / 1023 * 100;
+    const {x: xRange, y: yRange} = isHShifter ? settings.shifterAxisRangesCfg : {};
+    const xPercent = value => window.MalthShifterMath.axisPercent(value, xRange?.min ?? 0, xRange?.max ?? 1023);
+    const yPercent = value => window.MalthShifterMath.axisPercent(value, yRange?.max ?? 0, yRange?.min ?? 1023);
     Object.entries(guidePositions).forEach(([id, [axis, value]]) => {
-      $(`#${id}`).style[axis] = `${mapPercent(value)}%`;
+      $(`#${id}`).style[axis] = `${axis === 'left' ? xPercent(value) : yPercent(value)}%`;
     });
-    const columns = [0, settings.xLowCfg, settings.xMidCfg, settings.xHighCfg, 1023].map(mapPercent);
-    const topEnd = mapPercent(settings.yLowCfg);
-    const bottomStart = mapPercent(settings.yHighCfg);
+    const columns = [0, settings.xLowCfg, settings.xMidCfg, settings.xHighCfg, 1023].map(xPercent);
+    const rows = [yPercent(0), yPercent(settings.yLowCfg), yPercent(settings.yHighCfg), yPercent(1023)];
     if (hasLivePosition) {
-      const xPercent = isSequential ? 50 : (latestShifterPosition.x / 1023) * 100;
-      const yPercent = (latestShifterPosition.y / 1023) * 100;
-      point.style.left = `${xPercent}%`;
-      point.style.top = `${yPercent}%`;
+      point.style.setProperty('--map-x', `${isSequential ? 50 : xPercent(latestShifterPosition.x)}%`);
+      point.style.setProperty('--map-y', `${yPercent(latestShifterPosition.y)}%`);
       xReadout.textContent = isSequential ? '—' : String(latestShifterPosition.x);
       yReadout.textContent = String(latestShifterPosition.y);
       point.classList.add('is-live');
       point.title = isSequential
         ? `Eixo Y do câmbio: ${latestShifterPosition.y}`
-        : `Potenciômetros: X ${latestShifterPosition.x}, Y ${latestShifterPosition.y}`;
+        : `Sensores: X ${latestShifterPosition.x}, Y ${latestShifterPosition.y}`;
     } else {
-      point.style.left = '50%';
-      point.style.top = '50%';
+      point.style.removeProperty('--map-x');
+      point.style.removeProperty('--map-y');
       xReadout.textContent = '—';
       yReadout.textContent = '—';
       point.classList.remove('is-live');
@@ -616,29 +630,37 @@
     }
     gate.classList.toggle('is-calibrating', shifterCalibrationMode);
     $('#shifterCaptureControls').hidden = !shifterCalibrationMode;
+    axisControls.forEach(({button, axis, endpoint, key, output}) => {
+      const draft = shifterAxisDraft.get(axis);
+      button.hidden = !shifterCalibrationMode;
+      button.classList.toggle('is-captured', draft ? Object.hasOwn(draft, endpoint) : capturedShifterAxes.has(axis));
+      const display = String(draft?.[endpoint] ?? settings.shifterAxisRangesCfg[axis]?.[endpoint] ??
+        (settings.shifterCapturedGears?.length ? settings[key] : '—'));
+      if (output.textContent !== display) output.textContent = display;
+    });
     $$('#shifterCaptureControls button').forEach(button=>{
-      const done=(settings.shifterCapturedGears || []).includes(button.dataset.gear);
+      const done=capturedGears.has(button.dataset.gear);
       button.classList.toggle('is-captured',done);button.setAttribute('aria-label',`Registrar marcha ${button.dataset.gear}${done?' · registrada':''}`);
     });
     $$('.gear-cell', gate).forEach((cell) => {
       const gear = cell.dataset.gear;
       cell.textContent = ''; cell.tabIndex = -1;
-      const gearIndex = gear === 'R' ? 7 : Number(gear) - 1;
       const px = Number(settings[`gear${gear}XCfg`]), py = Number(settings[`gear${gear}YCfg`]);
       const column = px <= settings.xLowCfg ? 0 : px <= settings.xMidCfg ? 1 : px <= settings.xHighCfg ? 2 : 3;
       const bottom = py >= settings.yHighCfg;
       // Hit areas and highlights share the adjustable blue XY boundaries.
-      cell.style.left = `${columns[column]}%`;
-      cell.style.width = `${Math.max(0, columns[column + 1] - columns[column])}%`;
-      cell.style.top = `${bottom ? bottomStart : 0}%`;
-      cell.style.height = `${bottom ? 100 - bottomStart : topEnd}%`;
+      const [startY, endY] = bottom ? [rows[2], rows[3]] : [rows[0], rows[1]];
+      cell.style.left = `${Math.min(columns[column], columns[column + 1])}%`;
+      cell.style.width = `${Math.abs(columns[column + 1] - columns[column])}%`;
+      cell.style.top = `${Math.min(startY, endY)}%`;
+      cell.style.height = `${Math.abs(endY - startY)}%`;
       const modeDefaults = isG27 ? g27ShifterDefaults : shifterGearDefaults;
       const hasCustomPoint = activeProfile.settings[`gear${gear}XCfg`] !== modeDefaults[`gear${gear}XCfg`] ||
         activeProfile.settings[`gear${gear}YCfg`] !== modeDefaults[`gear${gear}YCfg`];
       // G27/G29: 6ª e ré dividem a mesma célula do mapa.
       cell.classList.toggle('is-active', isHShifter && (gear === activeGear || (isG27 && gear === '6' && activeGear === 'R')));
       if (gear === '6') cell.setAttribute('aria-label', isG27 ? 'Sexta marcha e ré' : 'Sexta marcha');
-      cell.classList.toggle('is-captured', (settings.shifterCapturedGears || []).includes(gear) || (!shifterCalibrationMode && hasCustomPoint));
+      cell.classList.toggle('is-captured', shifterCalibrationMode ? capturedGears.has(gear) : settings.shifterCapturedGears?.includes(gear) || hasCustomPoint);
     });
     $('#currentGear').textContent = activeGear || 'N';
     const calibrateButton = $('#calibrateButton');
@@ -647,9 +669,13 @@
     calibrateButton.textContent = shifterCalibrationMode ? 'Cancelar calibração' : 'Calibrar ⚒';
     const hint = $('#shifterCalibrationHint');
     hint.hidden = !shifterCalibrationMode;
-    hint.textContent = shifterCalibrationMode
-      ? shifterCalibrationError || `Engate a marcha física e clique no número correspondente (${(settings.shifterCapturedGears || []).length}/${shifterGearList().length}).${isG27 ? ' A ré usa a posição da 6ª.' : ''}`
-      : 'Engate cada marcha e clique no botão correspondente em Registrar marcha.';
+    if (shifterCalibrationError) hint.textContent = shifterCalibrationError;
+    else if (shifterAxisDraft.size) hint.textContent = 'Mova a alavanca até o outro extremo e capture-o.';
+    else if (capturedShifterAxes.size && !capturedGears.size) hint.textContent = 'Clique em Concluir para salvar o curso ou registre as marchas.';
+    else {
+      const count = `(${capturedGears.size}/${shifterGearList().length})`;
+      hint.textContent = `${capturedGears.size ? 'Registre cada marcha com a alavanca engatada' : 'Capture os extremos X/Y ou registre as marchas'} ${count}.${isG27 ? ' A ré usa a posição da 6ª.' : ''}`;
+    }
   }
 
   function renderSteeringWheel() {
@@ -850,6 +876,12 @@
     $$('[data-setting]').forEach((input) => {
       const value = activeProfile.settings[input.dataset.setting];
       if (value === undefined) return;
+      if (input.closest('.threshold-slider')) {
+        const range = String(activeProfile.settings.shifterModeCfg) === '0'
+          ? null : activeProfile.settings.shifterAxisRangesCfg[input.dataset.setting[0]];
+        input.min = range ? Math.min(range.min, range.max, Number(value)) : 0;
+        input.max = range ? Math.max(range.min, range.max, Number(value)) : 1023;
+      }
       if (input.type === 'checkbox') input.checked = Boolean(value);
       else input.value = value;
       updateRangeFill(input);
@@ -900,8 +932,13 @@
   }
 
   function validCalibration() {
-    if (shifterCalibrationMode && (activeProfile.settings.shifterCapturedGears || []).length !== shifterGearList().length) {
-      showToast(`Registre as ${isG27Mode() ? 'seis' : 'oito'} marchas antes de concluir ou salvar a calibração.`); return false;
+    if (shifterCalibrationMode) {
+      if (shifterAxisDraft.size) {
+        showToast('Capture o outro extremo do eixo antes de concluir.'); return false;
+      }
+      if (capturedGears.size ? capturedGears.size !== shifterGearList().length : !capturedShifterAxes.size) {
+        showToast('Capture um par Mín/Máx ou conclua o registro de todas as marchas.'); return false;
+      }
     }
     if (shifterCalibrationError) { showToast(shifterCalibrationError); return false; }
     for (const [pedal, values] of Object.entries(activeProfile.pedalCalibration)) {
@@ -992,6 +1029,7 @@
       current.pedalCalibration = clone(activeProfile.pedalCalibration);
     }
     if (persistProfiles()) {
+      clearShifterCalibration();
       const result = await sendActiveProfileToDevice(true);
       if (nativeDeviceConnected && !result?.applied) { renderSettings(); return false; }
       showToast('Salvo');
@@ -1007,9 +1045,8 @@
     }
     activeProfile = clone(profile);
     try { localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfile.id); } catch { /* Selection remains valid in memory. */ }
-    capturedGears.clear();
+    clearShifterCalibration();
     dirty = false;
-    shifterCalibrationMode = false; shifterCalibrationError = '';
     $('#saveState').textContent = '';
     $('#saveState').classList.remove('is-dirty');
     renderSettings();
@@ -1050,6 +1087,7 @@
     }
     const gear = cell.dataset.gear;
     if (!shifterGearList().includes(gear)) return; // G27/G29: 7 e R não têm posição própria.
+    if (!capturedGears.size) activeProfile.settings.shifterCapturedGears = [];
     activeProfile.settings[`gear${gear}XCfg`] = latestShifterPosition.x;
     activeProfile.settings[`gear${gear}YCfg`] = latestShifterPosition.y;
     capturedGears.add(gear);
@@ -1066,6 +1104,52 @@
     renderSettings();
     markDirty();
     showToast(shifterCalibrationError || (points.length === total ? `${total}/${total} registradas. Linhas X/Y ajustadas. Clique em Concluir para salvar.` : `Marcha ${gear}: X ${latestShifterPosition.x}, Y ${latestShifterPosition.y}.`));
+  }
+
+  function clearShifterCalibration() {
+    shifterCalibrationMode = false;
+    shifterCalibrationError = '';
+    shifterCalibrationBackup = null;
+    capturedGears.clear();
+    shifterAxisDraft.clear();
+    capturedShifterAxes.clear();
+  }
+
+  function captureShifterAxis(button) {
+    if (!shifterCalibrationMode || activeProfile.settings.enableShifterCfg === false) return;
+    const { captureAxis: axis, endpoint } = button.dataset;
+    const value = latestShifterPosition?.[axis];
+    if (!Number.isInteger(value) || value < 0 || value > 1023) {
+      showToast(`Aguardando a leitura do eixo ${axis.toUpperCase()} do câmbio.`);
+      return;
+    }
+    const range = { ...shifterAxisDraft.get(axis), [endpoint]: value };
+    shifterAxisDraft.set(axis, range);
+    if (range.min === undefined || range.max === undefined) {
+      renderShifterPosition();
+      showToast(`Eixo ${axis.toUpperCase()}: capture agora o outro extremo.`);
+      return;
+    }
+    const math = window.MalthShifterMath;
+    if (!math.validAxisRange(range)) {
+      renderShifterPosition();
+      showToast(`Eixo ${axis.toUpperCase()}: capture dois extremos separados por pelo menos ${math.minAxisSpan} contagens.`);
+      return;
+    }
+    const settings = activeProfile.settings;
+    const previousRange = settings.shifterAxisRangesCfg[axis];
+    const initial = previousRange ? math.fitAxis(axis, previousRange, isG27Mode()) : (isG27Mode() ? g27ShifterDefaults : hShifterDefaults);
+    const fitted = math.fitAxis(axis, range, isG27Mode());
+    // Zonas personalizadas e marchas registradas continuam nos valores brutos do sensor.
+    if (!settings.shifterCapturedGears?.length && Object.keys(fitted).every(key => Number(settings[key]) === initial[key])) {
+      Object.assign(settings, fitted);
+    }
+    settings.shifterAxisRangesCfg[axis] = range;
+    shifterAxisDraft.delete(axis);
+    capturedShifterAxes.add(axis);
+    markDirty();
+    renderSettings();
+    showToast(`Eixo ${axis.toUpperCase()} calibrado. Clique em Concluir para salvar.`);
   }
 
   function createProfile() {
@@ -1244,7 +1328,7 @@
     if (fromBucket === toBucket) return;
     const saved = settings.shifterCalibrations = { ...(settings.shifterCalibrations || {}) };
     saved[fromBucket] = Object.fromEntries(shifterCalibrationKeys.filter((key) => key in settings).map((key) => [key, clone(settings[key])]));
-    Object.assign(settings, clone({ ...(toBucket === 'g27' ? g27ShifterDefaults : hShifterDefaults), ...(saved[toBucket] || {}) }));
+    Object.assign(settings, clone({ ...(toBucket === 'g27' ? g27ShifterDefaults : hShifterDefaults), shifterAxisRangesCfg: {}, ...(saved[toBucket] || {}) }));
   }
 
   function selectShifterView(value) {
@@ -1260,8 +1344,10 @@
       swapShifterCalibration(activeProfile.settings.shifterModeCfg, value);
       activeProfile.settings.shifterModeCfg = Number(value);
     }
-    if (changed) markDirty();
-    renderShifterPosition();
+    if (changed) {
+      markDirty();
+      renderSettings();
+    }
   }
 
   document.addEventListener('input', (event) => {
@@ -1376,39 +1462,35 @@
   $('#calibrateButton').addEventListener('click', () => {
     if (shifterCalibrationMode) {
       const before=shifterCalibrationBackup;
-      if(before){for(const key of [...Object.keys(shifterGearDefaults),'xLowCfg','xMidCfg','xHighCfg','yLowCfg','yHighCfg','xMinCfg','xMaxCfg','yMinCfg','yMaxCfg','shifterCapturedGears']){
+      if(before){for(const key of shifterCalibrationKeys){
         if(key in before.settings)activeProfile.settings[key]=clone(before.settings[key]);else delete activeProfile.settings[key];
       }}
-      shifterCalibrationMode=false;shifterCalibrationError='';capturedGears.clear();
+      clearShifterCalibration();
       if(before&&!before.dirty&&JSON.stringify(before.settings)===JSON.stringify(activeProfile.settings)){
         dirty=false;$('#saveState').textContent='';$('#saveState').classList.remove('is-dirty');
       }else markDirty();
       renderSettings();showToast('Capturas canceladas; calibração anterior restaurada.');return;
     }
     shifterCalibrationBackup={settings:clone(activeProfile.settings),dirty};
-    shifterCalibrationMode = true; capturedGears.clear(); shifterCalibrationError = '';
-    activeProfile.settings.shifterCapturedGears = [];
+    shifterCalibrationMode = true;
     renderShifterPosition();
-    showToast(`Engate cada marcha física e clique no número correspondente do mapa. As linhas X/Y serão ajustadas ao registrar ${shifterGearList().length}/${shifterGearList().length}.`);
   });
   $('#closeConnect').addEventListener('click', () => $('#connectDialog').close());
   $('#closeConnectDone').addEventListener('click', () => $('#connectDialog').close());
   $('#saveShifter').addEventListener('click', saveCurrentProfile);
   $('#okShifter').addEventListener('click', async () => {
     if (!await saveCurrentProfile()) return;
-    shifterCalibrationMode = false;
-    renderShifterPosition();
     showToast('Calibração salva no perfil' + (nativeDeviceConnected ? ' e enviada ao Arduino.' : '. Conecte o Arduino para aplicar.'));
   });
+  axisControls.forEach(({button}) => button.addEventListener('click', () => captureShifterAxis(button)));
   $('#shifterCaptureControls').addEventListener('click', (event) => {
     const cell = event.target.closest('[data-gear]');
     if (cell) captureShifterGear(cell);
   });
   $('#resetShifter').addEventListener('click', () => {
     // Restaura só a calibração do modo ativo; a do outro modo continua guardada no perfil.
-    Object.assign(activeProfile.settings, clone(isG27Mode() ? g27ShifterDefaults : hShifterDefaults));
-    capturedGears.clear();
-    shifterCalibrationError='';
+    Object.assign(activeProfile.settings, clone(isG27Mode() ? g27ShifterDefaults : hShifterDefaults), { shifterAxisRangesCfg: {} });
+    clearShifterCalibration();
     renderSettings();
     markDirty();
   });

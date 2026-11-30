@@ -23,7 +23,7 @@ foreach ($name in @('Leonardo','libraries','tests','.gitignore','README.md','THI
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $firmwareStage -Recurse -Force
 }
 New-Item -ItemType Directory -Force (Join-Path $firmwareStage 'releases') | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'releases/Malth Pro-v0.2.3.hex') -Destination (Join-Path $firmwareStage 'releases') -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'releases/Malth Pro-v0.2.4.hex') -Destination (Join-Path $firmwareStage 'releases') -Force
 # Fontes exatas do core tambem acompanham a distribuicao para consulta/religacao.
 $core = Join-Path $PSScriptRoot 'tooling/data/packages/arduino/hardware/avr/1.8.8'
 if (-not (Test-Path -LiteralPath $core -PathType Container)) {

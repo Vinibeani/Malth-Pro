@@ -63,21 +63,17 @@ inline int16_t hGear(uint16_t x, uint16_t y, const int16_t* positions,
   if (y > yLow && y < yHigh) return 0;
   uint8_t column = shifterColumn(x, xLow, xMid, xHigh);
   bool bottom = y >= yHigh;
-  int32_t best = 0x7fffffffL, second = best;
   uint8_t gear = 0;
   // count = 8 no H-Shifter (1..7 + R); 6 no G27/G29, que ignora as posicoes 7 e R.
   for (uint8_t i = 0; i < count; ++i) {
     int16_t px = positions[i * 2], py = positions[i * 2 + 1];
     if (shifterColumn(px, xLow, xMid, xHigh) != column ||
         (bottom ? py < yHigh : py > yLow)) continue;
-    int32_t dx = (int32_t)x - positions[i * 2];
-    int32_t dy = (int32_t)y - positions[i * 2 + 1];
-    int32_t distance = dx * dx + dy * dy;
-    if (distance < best) { second = best; best = distance; gear = i + 1; }
-    else if (distance < second) second = distance;
+    // Duas marchas na mesma zona exigem recalibracao, qualquer que seja a distancia.
+    if (gear) return 0;
+    gear = i + 1;
   }
-  // Uma zona com duas marchas exige nova calibracao; nao gerar engate ambiguo.
-  return second == 0x7fffffffL ? gear : 0;
+  return gear;
 }
 inline int32_t lowPass(int32_t previous, int32_t value, uint8_t amount) {
   // 0 = sem filtro; 100 = resposta de aproximadamente 42 ms a 500 Hz.

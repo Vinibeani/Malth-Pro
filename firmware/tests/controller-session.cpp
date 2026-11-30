@@ -61,7 +61,7 @@ int main() {
   check(calculateForce(0,3001,millis()-1,2000)==gameForce);
 
   // D: o aplicativo abre no meio da corrida: HELLO nao interrompe e anuncia ffbAuto.
-  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.3\"") && strstr(reply, "\"g27\":1"));
+  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.4\"") && strstr(reply, "\"g27\":1"));
   run(5); check(motorOn() && force() == gameForce);
 
   // E: aplicativo fechado/travado (sem PING por 5 s); o jogo continua enviando: FFB continua.
@@ -141,42 +141,41 @@ int main() {
   auto hid = [](uint8_t b) { return (wheel.buttons >> b) & 1; };
   auto gearButtons = []() { uint8_t n = 0; for (uint8_t b = 16; b < 24; ++b) n += (wheel.buttons >> b) & 1; return n; };
   check(PORTD & _BV(1)); // pull-up do D2 ligado em malthBegin
-  // A: posicao 6/R com botao solto -> 6a (botao HID 22, indice 21).
-  reverse(false); stick(853, 900); run(10);
-  check(gear == 6 && hid(21) && !hid(23) && gearButtons() == 1 && !reverseButton);
-  // E + B: botao pressionado depois, sem mover a alavanca -> re (botao HID 24, indice 23).
-  reverse(true); run(10);
-  check(gear == 8 && hid(23) && !hid(21) && gearButtons() == 1 && reverseButton);
-  // F: botao solto de novo -> volta a 6a.
-  reverse(false); run(10);
-  check(gear == 6 && hid(21) && !hid(23) && gearButtons() == 1);
-  // G: alavanca sai da posicao compartilhada (de R e de 6) -> neutro, nada acionado.
-  reverse(true); run(10); check(gear == 8);
-  stick(512, 512); run(10); check(gear == 0 && gearButtons() == 0);
-  reverse(false); stick(853, 900); run(10); check(gear == 6);
-  stick(853, 512); run(10); check(gear == 0 && gearButtons() == 0);
-  // C: botao pressionado em outra posicao -> mantem a marcha fisica.
+  // Conferir cada relatorio de 2 ms: um pulso de 6a ja pode ser capturado pelo jogo.
+  auto frames = [&](uint8_t count, uint8_t expected) {
+    bool ok = true;
+    while (count--) {
+      run(2);
+      if (gear != expected || gearButtons() != (expected != 0) ||
+          (expected && !hid(15 + expected))) ok = false;
+    }
+    check(ok);
+  };
+  // Apertar antes do movimento, soltar no encaixe, reaplicar perfil e voltar.
+  reverse(true); stick(512, 512); frames(5, 0);
+  stick(853, 900); frames(5, 8);
+  reverse(false); frames(20, 8);
+  check(send(g27)); frames(5, 8);
+  stick(853, 512); frames(10, 0);
+  // 6a normal e contato acionado somente apos o engate.
+  stick(853, 900); frames(31, 0); frames(10, 6);
+  reverse(true); frames(5, 6); reverse(false); frames(5, 6);
+  stick(853, 512); frames(5, 0);
+  // O contato fecha na ultima amostra da janela: re diretamente do neutro.
+  stick(853, 900); frames(31, 0); reverse(true); frames(2, 0); frames(4, 8);
+  reverse(false); frames(10, 8); stick(853, 512); frames(5, 0);
+  // Contato confirmado no neutro, breve perda no trajeto.
+  reverse(true); frames(6, 0); reverse(false); frames(20, 0);
+  stick(853, 900); frames(5, 8); stick(853, 512); frames(5, 0);
+  // Apertar e desistir no neutro nao arma indefinidamente.
+  reverse(true); frames(6, 0); reverse(false); frames(80, 0);
+  stick(853, 900); frames(31, 0); frames(5, 6); stick(853, 512); frames(5, 0);
+  // Um pulso isolado nao engata re. Outras marchas ignoram o switch.
+  stick(853, 900); reverse(true); frames(1, 0); reverse(false); frames(30, 0); frames(4, 6);
   reverse(true);
   const int16_t others[5][3] = {{171,100,1}, {171,900,2}, {512,100,3}, {512,900,4}, {853,100,5}};
-  bool othersOk = true;
-  for (auto& o : others) { stick(o[0], o[1]); run(10); if (gear != o[2] || hid(23) || gearButtons() != 1 || !hid(15 + o[2])) othersOk = false; }
-  check(othersOk);
-  // D: neutro com botao pressionado -> neutro.
-  stick(512, 512); run(10); check(gear == 0 && gearButtons() == 0);
-  // Debounce: um pulso de 1 leitura nao vira re; contato oscilando a cada leitura tambem nao.
-  reverse(false); stick(853, 900); run(10); check(gear == 6);
-  reverse(true); run(2); reverse(false); run(10); check(gear == 6 && !hid(23));
-  bool bounceOk = true;
-  for (uint8_t i = 0; i < 40; ++i) { reverse(i & 1); run(2); if (hid(23)) bounceOk = false; }
-  check(bounceOk);
-  // Latencia: pressionado firme, a re aparece em ate 3 leituras (~6 ms) e fica estavel.
-  reverse(false); run(10); reverse(true); run(8); check(gear == 8);
-  bool steady = true; for (uint8_t i = 0; i < 20; ++i) { run(2); if (gear != 8 || hid(21)) steady = false; }
-  check(steady);
-  // Troca rapida 6 <-> R repetida: nunca as duas ao mesmo tempo.
-  bool exclusive = true;
-  for (uint8_t i = 0; i < 30; ++i) { reverse(i % 6 < 3); run(2); if (hid(21) && hid(23)) exclusive = false; }
-  check(exclusive);
+  for (auto& o : others) { stick(o[0], o[1]); frames(5, o[2]); }
+  stick(512, 512); frames(5, 0);
   // Outros eixos e FFB seguem: volante e batente continuam com o cambio em uso.
   wheelAt(3500); run(10); check(motorOn() && force() < 0); wheelAt(0);
   // H-Shifter original: o botao nao altera nada; a re continua sendo a posicao R calibrada.

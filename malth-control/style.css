@@ -274,7 +274,7 @@ input[type="text"]:focus, input[type="number"]:focus { border-color: var(--cyan)
 .map-guide-line { position: absolute; z-index: 2; display: block; background: rgba(var(--accent-rgb), .9); box-shadow: 0 0 6px rgba(var(--accent-rgb), .6); pointer-events: none; transition: left .08s linear, top .08s linear; }
 .map-guide-x { top: 0; bottom: 0; width: 1px; }
 .map-guide-y { right: 0; left: 0; height: 1px; }
-.map-point { position: absolute; z-index: 3; top: 50%; left: 50%; width: 11px; height: 11px; transform: translate(-50%, -50%); border: 2px solid #ffffffb0; border-radius: 50%; background: #8c2a33; opacity: .75; pointer-events: none; transition: top .04s linear, left .04s linear, opacity .1s ease; }
+.map-point { position: absolute; z-index: 3; top: clamp(6px, var(--map-y, 50%), calc(100% - 6px)); left: clamp(6px, var(--map-x, 50%), calc(100% - 6px)); width: 11px; height: 11px; transform: translate(-50%, -50%); border: 2px solid #ffffffb0; border-radius: 50%; background: #8c2a33; opacity: .75; pointer-events: none; transition: top .04s linear, left .04s linear, opacity .1s ease; }
 .map-point.is-live { border-color: #fff; background: var(--red); box-shadow: 0 0 0 3px #e5484d55, 0 0 14px #e5484dcc; opacity: 1; }
 .map-area.is-calibrating .map-point { border-color: #fff; background: var(--red); box-shadow: 0 0 0 3px #e5484d66, 0 0 10px var(--red); opacity: 1; }
 .map-y-label { position: absolute; top: 8px; left: 0; color: var(--quiet); font: 600 10px var(--num); }
@@ -283,11 +283,17 @@ input[type="text"]:focus, input[type="number"]:focus { border-color: var(--cyan)
 .map-readout > span { display: block; }
 .map-readout b { color: var(--chalk); }
 .map-x-labels { position: absolute; right: 8px; bottom: 6px; left: 28px; display: flex; justify-content: space-between; color: var(--quiet); font: 600 10px var(--num); }
-.map-x-labels b { display: none; }
-.map-thresholds { display: grid; grid-template-columns: 1fr; gap: 5px; align-content: center; }
-.captured-range-title { margin-bottom: 2px; color: var(--ash); font-size: 10px; font-weight: 600; text-align: center; }
-.map-thresholds label { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--quiet); font: 600 10px var(--num); }
-.map-thresholds output { display: block; width: 38px; padding: 1px 0; border-radius: 3px; color: var(--chalk); background: var(--well); font: 600 12px var(--num); text-align: center; }
+.map-thresholds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 4px; align-content: center; text-align: center; }
+.captured-range-title { grid-column: 1 / -1; color: var(--ash); font-size: 11px; font-weight: 600; }
+.map-thresholds label { display: grid; gap: 3px; color: var(--ash); font: 600 10px var(--num); }
+.map-thresholds output { display: block; padding: 1px 0; border-radius: 3px; color: var(--chalk); background: var(--well); font: 600 12px var(--num); }
+.axis-capture.button { min-height: 23px; padding: 0 7px; color: var(--chalk); font-size: 11px; white-space: nowrap; }
+.axis-capture[hidden], .shifter-console-panel.is-calibrating span.map-y-label,
+.shifter-console-panel.is-calibrating .map-x-labels > span { display: none; }
+.axis-capture.is-captured { border-color: var(--cyan); }
+.shifter-console-panel.is-calibrating .map-area { left: 51px; bottom: 32px; }
+.shifter-console-panel.is-calibrating .map-readout { left: 59px; bottom: 38px; }
+.shifter-console-panel.is-calibrating .map-x-labels { left: 51px; bottom: 3px; }
 .shifter-capture-controls { margin-bottom: 8px; color: var(--ash); font-size: 11px; font-weight: 600; }
 .shifter-capture-controls[hidden] { display: none; }
 .shifter-capture-buttons { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }

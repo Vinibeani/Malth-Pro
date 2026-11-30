@@ -139,6 +139,8 @@
                   <div class="shifter-map-layout">
                     <div class="coordinate-map">
                       <span class="map-y-label" id="mapYTopLabel">Y max</span><span class="map-y-label map-y-bottom" id="mapYBottomLabel">Y min</span>
+                      <button class="button button-secondary axis-capture map-y-label" type="button" data-capture-axis="y" data-endpoint="max" aria-label="Capturar Y máximo, alavanca à frente" hidden>Y máx</button>
+                      <button class="button button-secondary axis-capture map-y-label map-y-bottom" type="button" data-capture-axis="y" data-endpoint="min" aria-label="Capturar Y mínimo, alavanca para trás" hidden>Y mín</button>
                       <div class="map-area" id="shifterGate" aria-label="Mapa X/Y do câmbio">
                         <button class="gear-cell" type="button" data-gear="1" aria-label="Primeira marcha"></button>
                         <button class="gear-cell" type="button" data-gear="3" aria-label="Terceira marcha"></button>
@@ -156,9 +158,13 @@
                         <span class="map-point" id="shifterPoint"></span>
                       </div>
                       <span class="map-readout"><span class="map-readout-x" id="shifterXReadoutRow">X : <b id="shifterXReadout">—</b></span><span class="map-readout-y">Y : <b id="shifterYReadout">—</b></span></span>
-                      <div class="map-x-labels"><span>X min <b data-value="xMinCfg"></b></span><span>X max <b data-value="xMaxCfg"></b></span></div>
+                      <div class="map-x-labels">
+                        <span>X min</span><span>X max</span>
+                        <button class="button button-secondary axis-capture" type="button" data-capture-axis="x" data-endpoint="min" aria-label="Capturar X mínimo, alavanca à esquerda" hidden>X mín</button>
+                        <button class="button button-secondary axis-capture" type="button" data-capture-axis="x" data-endpoint="max" aria-label="Capturar X máximo, alavanca à direita" hidden>X máx</button>
+                      </div>
                     </div>
-                    <div class="map-thresholds"><span class="captured-range-title">Faixa capturada</span><label>Y min<output data-value="yMinCfg"></output></label><label>Y max<output data-value="yMaxCfg"></output></label><label>X min<output data-value="xMinCfg"></output></label><label>X max<output data-value="xMaxCfg"></output></label></div>
+                    <div class="map-thresholds"><span class="captured-range-title">Faixa</span><label>Y mín<output data-value="yMinCfg"></output></label><label>Y máx<output data-value="yMaxCfg"></output></label><label>X mín<output data-value="xMinCfg"></output></label><label>X máx<output data-value="xMaxCfg"></output></label></div>
                   </div>
                   <p class="shifter-calibration-hint" id="shifterCalibrationHint" hidden>Engate cada marcha e clique no botão correspondente em Registrar marcha.</p>
                   <div class="map-actions"><button id="resetShifter" class="button button-secondary" type="button">Restaurar ↻</button><button id="saveShifter" class="button button-secondary" type="button">Salvar ▣</button><button id="okShifter" class="button button-secondary" type="button">Concluir</button></div>
@@ -239,7 +245,7 @@
           <button id="exportProfile" class="footer-icon" type="button" title="Exportar perfil JSON" aria-label="Exportar perfil JSON"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5M4 12v4h12v-4"/></svg></button>
           <button id="saveProfile" class="button button-save" type="button">Salvar</button>
         </div>
-        <div class="bottom-right"><span id="saveState" class="save-state"></span><span class="app-version" id="appVersion" aria-label="Versão do aplicativo">v1.5.4</span></div>
+        <div class="bottom-right"><span id="saveState" class="save-state"></span><span class="app-version" id="appVersion" aria-label="Versão do aplicativo">v1.5.6</span></div>
       </footer>
     </div>
 
@@ -266,15 +272,15 @@
 
     <dialog id="connectDialog" class="app-dialog small-dialog">
       <div class="dialog-head"><div><p class="eyebrow">SOBRE</p><h2>Malth Pro</h2></div><button class="dialog-close" id="closeConnect" type="button" aria-label="Fechar">×</button></div>
-      <dl class="about-details"><dt>Autor</dt><dd>Marcos Vinícius Oliveira</dd><dt>Aplicativo</dt><dd id="aboutAppVersion">1.5.4</dd><dt>Firmware detectado</dt><dd id="detectedFirmware">Aguardando conexão</dd></dl>
+      <dl class="about-details"><dt>Autor</dt><dd>Marcos Vinícius Oliveira</dd><dt>Aplicativo</dt><dd id="aboutAppVersion">1.5.6</dd><dt>Firmware detectado</dt><dd id="detectedFirmware">Aguardando conexão</dd></dl>
       <div class="dialog-footer"><span id="motorState">Aguardando conexão</span></div>
       <p class="dialog-copy" id="connectionFailure" hidden></p>
       <div class="dialog-footer"><span id="connectionDetails">Aguardando controle</span><button class="button button-secondary" id="closeConnectDone" type="button">Concluir</button></div>
     </dialog>
 
     <script src="./pedal-math.js"></script>
+    <script src="./shifter-math.js"></script>
     <script src="./app.js"></script>
     <script src="./center-shortcut.js"></script>
-    <script src="./shifter-math.js"></script>
   </body>
 </html>

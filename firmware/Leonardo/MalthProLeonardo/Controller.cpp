@@ -49,6 +49,7 @@ static uint32_t lastControl = 0, lastTelemetry = 0, lastHostPing = 0;
 static uint32_t matrixButtons = 0;
 static uint8_t debounce[16] = {}, matrixRow = 0, reverseDebounce = 0;
 static bool reverseButton = false;
+static uint8_t sharedGateSamples = 0, reverseGrace = 0;
 static volatile uint8_t motorMode = 0xff, motorPositive = 0, motorSettling = 0;
 static uint32_t motorStageTime = 0;
 static volatile int32_t diagnosticForce = 0, diagnosticPosition = 0, diagnosticRange = 0;
@@ -277,6 +278,26 @@ static void scanMatrix() {
   matrixRow = (row + 1) & 3;
 }
 
+// O jogo pode capturar o primeiro botao de um engate. Decidir antes de publicar
+// a 6a e manter a decisao ate a alavanca sair do encaixe compartilhado.
+static uint8_t g27Gear(uint8_t gate) {
+  if (gate != 6) {
+    sharedGateSamples = 0;
+    if (gate) reverseGrace = 0;
+    else if (reverseButton) reverseGrace = 60; // tolerar 120 ms sem contato no trajeto
+    else if (reverseGrace) --reverseGrace;
+    return gate;
+  }
+  if (gear == 8 || gear == 6) return gear;
+  if (reverseButton || reverseGrace) {
+    reverseGrace = 0;
+    return 8;
+  }
+  // 32 amostras (~64 ms) para o switch fechar/estabilizar antes de anunciar 6a.
+  if (sharedGateSamples < 32) ++sharedGateSamples;
+  return sharedGateSamples == 32 && !reverseDebounce ? 6 : 0;
+}
+
 static void reportInputs(int32_t position, int32_t halfRange) {
   for (uint8_t i = 0; i < 6; ++i) raw[i] = i >= 4 && config.value[SHIFTER_MODE] < 0 ? 512 : analogRead(analogPins[i]);
   normalizedSteering = (int64_t)clamp32(position, -halfRange, halfRange) * 32767L / halfRange;
@@ -301,11 +322,9 @@ static void reportInputs(int32_t position, int32_t halfRange) {
   if (shifterMode < 0) {
     gear = sequentialLatch = 0;
   } else if (shifterMode) {
-    gear = hGear(raw[4], raw[5], &config.value[GEAR_1_X], config.value[X_LOW], config.value[X_MID],
+    uint8_t gate = hGear(raw[4], raw[5], &config.value[GEAR_1_X], config.value[X_LOW], config.value[X_MID],
                  config.value[X_HIGH], config.value[Y_LOW], config.value[Y_HIGH], shifterMode == 2 ? 6 : 8);
-    // G27/G29: a re reutiliza a calibracao da 6a; o botao so modifica essa posicao.
-    // gear e um unico valor, entao 6a (botao HID 22) e re (botao HID 24) nunca saem juntas.
-    if (shifterMode == 2 && gear == 6 && reverseButton) gear = 8;
+    gear = shifterMode == 2 ? g27Gear(gate) : gate;
   } else {
     uint8_t direction = raw[5] <= config.value[Y_LOW] ? 1 : raw[5] >= config.value[Y_HIGH] ? 2 : 0;
     if (direction && !sequentialLatch) {
@@ -393,7 +412,7 @@ static void command(char* line) {
     if (!version || strcmp(version, "2")) { queueReply(F("{\"type\":\"error\",\"code\":\"PROTOCOL\"}\n")); return; }
     // Conectar o aplicativo nao interrompe o FFB de um jogo em andamento.
     hostSession = true; lastHostPing = millis();
-    queueReply(F("{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.3\",\"registers\":65,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n")); return;
+    queueReply(F("{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.4\",\"registers\":65,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n")); return;
   }
   if (!hostSession) { queueReply(F("{\"type\":\"error\",\"code\":\"HELLO_REQUIRED\"}\n")); return; }
   lastHostPing = millis();
@@ -421,9 +440,11 @@ static void command(char* line) {
       transaction = false; queueReply(F("{\"type\":\"error\",\"code\":\"CONFIG\"}\n")); return;
     }
     bool resetCenter = config.value[CPR] != staging.value[CPR] || config.value[INVERT] != staging.value[INVERT];
+    if (config.value[SHIFTER_MODE] != 2 || staging.value[SHIFTER_MODE] != 2) {
+      gear = sequentialLatch = sharedGateSamples = reverseGrace = 0;
+    }
     config = staging; transaction = false; configurePwm();
     if (resetCenter) centered = false;
-    gear = sequentialLatch = 0;
     previousPosition = readPosition(); previousVelocity = velocity = acceleration = friction = 0;
     // 0.2.0: o aplicativo so recentraliza se o firmware perdeu o centro (CPR/INVERT).
     snprintf_P(reply, sizeof(reply), PSTR("{\"type\":\"ack\",\"cmd\":\"COMMIT\",\"centered\":%u}\n"), centered);

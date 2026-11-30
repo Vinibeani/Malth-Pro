@@ -3,7 +3,7 @@
 Aplicativo para Windows e firmware para Arduino Leonardo, desenvolvidos para
 configurar um volante com Force Feedback, pedais e câmbio.
 
-**Aplicativo Windows 1.5.4 · Firmware 0.2.3.** Escolha o tema claro ou escuro
+**Aplicativo Windows 1.5.6 · Firmware 0.2.4.** Escolha o tema claro ou escuro
 logo abaixo de **Intensidade**, em **Configurações → Aparência**. O jogo controla o Force Feedback diretamente,
 mesmo com o aplicativo fechado. A placa carrega o perfil salvo ao iniciar.
 
@@ -11,6 +11,8 @@ mesmo com o aplicativo fechado. A placa carrega o perfil salvo ao iniciar.
 | --- | --- |
 | ![Configurações do Malth Pro 1.5.4 no tema claro](docs/images/malth-pro-1.5.4-claro.png) | ![Configurações do Malth Pro 1.5.4 no tema escuro](docs/images/malth-pro-1.5.4-escuro.png) |
 
+[Notas da versão 1.5.6](docs/UPDATE_1.5.6.md) ·
+[Notas da versão 1.5.5](docs/UPDATE_1.5.5.md) ·
 [Notas da versão 1.5.4](docs/UPDATE_1.5.4.md) ·
 [Notas da versão 1.5.3](docs/UPDATE_1.5.3.md) ·
 [Notas da versão 1.4.1](docs/UPDATE_1.4.1.md) ·
@@ -94,7 +96,7 @@ Na primeira execução, o script precisa de internet para baixar o Arduino CLI e
 as ferramentas de compilação. O arquivo gerado será:
 
 ```text
-firmware/releases/Malth Pro-v0.2.3.hex
+firmware/releases/Malth Pro-v0.2.4.hex
 ```
 
 ### 2. Identificar a porta do Leonardo
@@ -114,7 +116,7 @@ O script solicita a entrada no bootloader Caterina e faz a gravação pelo USB.
 A porta pode mudar temporariamente durante esse processo.
 
 Se utilizar outro gravador, selecione **Arduino Leonardo** e o arquivo
-`Malth Pro-v0.2.3.hex`. **Não use o arquivo `with_bootloader` para gravação USB.**
+`Malth Pro-v0.2.4.hex`. **Não use o arquivo `with_bootloader` para gravação USB.**
 
 Se a gravação falhar, confira a porta COM e se algum programa ainda está usando
 o Arduino. Mais detalhes: [firmware/README.md](firmware/README.md).

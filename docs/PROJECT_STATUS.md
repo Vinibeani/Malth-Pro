@@ -1,11 +1,11 @@
 # Estado do Malth Pro
 
-Atualizado em 24/11/2026.
+Atualizado em 29/11/2026.
 
 ## Versoes
 
-- Aplicativo Windows: 1.5.4, com tema Claro/Escuro abaixo da intensidade e seletores compactos em Ponte H e PWM. Gerado para entrega.
-- Firmware: 0.2.3 compilado e validado; última gravação diretamente confirmada 0.1.12. Sem teste físico desta revisão.
+- O pacote Windows 1.5.6 inclui o firmware 0.2.4 com seleção da ré no próprio Leonardo. O app 1.5.5 também é compatível.
+- A última leitura da placa identificou o firmware 0.2.3. A lógica de engate do 0.2.4 foi verificada em emulador. Gravação e confirmação no ETS2 pendentes.
 - Histórico de bancada 0.1.12: retorno e terreno confirmados, mas colisão posterior
   causou desconexão/travamento do ETS2; reinício da placa observado.
   Causa não determinada; estabilidade NÃO resolvida. Fonte12V desligada.
