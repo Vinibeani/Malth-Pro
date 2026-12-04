@@ -4,6 +4,8 @@ Atualizado em 04/12/2026.
 
 ## Versoes
 
+- A versão 1.5.8 corrige o editor de curvas dos pedais, reorganiza o painel do freio de mão e aproxima o ajuste fino do seletor de intensidade. Usa o firmware 0.2.5 da entrega anterior. [Notas da revisão](UPDATE_1.5.8.md).
+
 - A revisão 1.5.7 do aplicativo e 0.2.5 do Leonardo inclui curvas e zonas mortas por pedal, captura estável, inversão de eixo, ajustes de força, remapeamento e diagnóstico. Validação em emulador e no aplicativo com dados simulados. A instalação e a validação física desta revisão estão pendentes. [Notas de versão](UPDATE_1.5.7.md).
 - Na entrega 1.5.6/0.2.4, o usuário confirmou a distinção entre sexta e ré dentro do ETS2. A última identificação direta de versão registrada antes desta entrega foi 0.2.3.
 - Histórico de bancada 0.1.12: retorno e terreno confirmados, mas colisão posterior

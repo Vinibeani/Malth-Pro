@@ -52,11 +52,11 @@
             </section>
 
             <section class="panel linearity-panel" id="linearityPanel" aria-label="Curvas e zonas dos pedais">
-              <div class="linearity-chart-area">
-                <div class="pedal-editor-toolbar"><select id="curvePedal" aria-label="Pedal em ajuste"><option value="brake">Freio</option><option value="accel">Acelerador</option><option value="clutch">Embreagem</option><option value="handbrake">Freio de mão</option></select>
-                <select id="curvePreset" aria-label="Aplicar curva"><option value="">Curva</option><option value="linear">Linear</option><option value="progressive">Progressiva</option><option value="smooth">Curva S</option></select>
+              <div class="pedal-editor-toolbar"><select id="curvePedal" aria-label="Pedal em ajuste"><option value="brake">Freio</option><option value="accel">Acelerador</option><option value="clutch">Embreagem</option><option value="handbrake">Freio de mão</option></select>
+                <select id="curvePreset" aria-label="Aplicar curva"><option value="custom" disabled>Personalizada</option><option value="linear">Linear</option><option value="progressive">Progressiva</option><option value="smooth">Curva S</option></select>
                 <label>Solto (%) <input id="deadStart" aria-label="Zona morta inicial (%)" type="number" min="0" max="99" /></label>
                 <label>Pressionado (%) <input id="deadEnd" aria-label="Zona morta final (%)" type="number" min="0" max="99" /></label></div>
+              <div class="linearity-chart-area">
                 <div class="linearity-readouts"><span>Bruto: <b id="curveRawReadout">—</b></span><span>Calibrado: <b id="curveInputReadout">—</b></span><span>Prévia: <b id="curveConvReadout">—</b></span><span>USB: <b id="curveUsb">—</b></span></div>
                 <div class="capture-info"><span id="calibrationRange">Aguardando leitura</span><button id="undoCapture" type="button" disabled>Desfazer captura</button></div>
                 <svg class="linearity-graph" viewBox="0 0 270 235" role="img" aria-label="Gráfico de conversão do pedal">
@@ -70,8 +70,8 @@
               </div>
               <div class="linearity-controls">
                 <div id="linearityRows" class="linearity-rows"></div>
-                <div class="linearity-actions"><button id="linearityDone" class="button button-secondary" type="button">Concluir ✓</button><button id="linearityReset" class="button button-secondary" type="button">Restaurar ↻</button></div>
               </div>
+                <div class="linearity-actions"><button id="linearityDone" class="button button-secondary" type="button">Concluir ✓</button><button id="linearityReset" class="button button-secondary" type="button">Restaurar ↻</button></div>
             </section>
 
             <section class="panel inputs-panel">
@@ -105,8 +105,8 @@
           <div class="output-grid">
             <section class="output-column output-main">
               <div class="panel output-limits">
-                <label class="ffb-preset-row">Intensidade<select id="ffbPreset" aria-label="Intensidade predefinida"><option value="Manual">Manual</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%</option></select></label>
-                <button type="button" class="button" id="fineForce">Ajuste fino</button>
+                <div class="ffb-preset-row"><label for="ffbPreset">Intensidade</label><select id="ffbPreset" aria-label="Intensidade predefinida"><option value="Manual">Manual</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%</option></select>
+                <button type="button" class="button" id="fineForce">Ajuste fino</button></div>
                 <div class="output-slider"><label>Batente rígido <span><b data-value="hardLockCfg"></b>%</span></label><input class="range-input" type="range" min="0" max="100" data-setting="hardLockCfg" /></div>
                 <div class="output-slider"><label>Batente suave <span><b data-value="softLockCfg"></b>%</span></label><input class="range-input" type="range" min="0" max="100" data-setting="softLockCfg" /></div>
                 <div class="output-slider"><label>Força mínima <span><b data-value="minforceCfg"></b>%</span></label><input class="range-input" type="range" min="0" max="100" data-setting="minforceCfg" /></div>
@@ -250,7 +250,7 @@
           <button id="exportProfile" class="footer-icon" type="button" title="Exportar perfil JSON" aria-label="Exportar perfil JSON"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5M4 12v4h12v-4"/></svg></button>
           <button id="saveProfile" class="button button-save" type="button">Salvar</button>
         </div>
-        <div class="bottom-right"><span id="saveState" class="save-state"></span><span class="app-version" id="appVersion" aria-label="Versão do aplicativo">v1.5.7</span></div>
+        <div class="bottom-right"><span id="saveState" class="save-state"></span><span class="app-version" id="appVersion" aria-label="Versão do aplicativo">v1.5.8</span></div>
       </footer>
     </div>
 
@@ -277,7 +277,7 @@
 
     <dialog id="connectDialog" class="app-dialog small-dialog">
       <div class="dialog-head"><div><p class="eyebrow">SOBRE</p><h2>Malth Pro</h2></div><button class="dialog-close" id="closeConnect" type="button" aria-label="Fechar">×</button></div>
-      <dl class="about-details"><dt>Autor</dt><dd>Marcos Vinícius Oliveira</dd><dt>Aplicativo</dt><dd id="aboutAppVersion">1.5.7</dd><dt>Firmware detectado</dt><dd id="detectedFirmware">Aguardando conexão</dd></dl>
+      <dl class="about-details"><dt>Autor</dt><dd>Marcos Vinícius Oliveira</dd><dt>Aplicativo</dt><dd id="aboutAppVersion">1.5.8</dd><dt>Firmware detectado</dt><dd id="detectedFirmware">Aguardando conexão</dd></dl>
       <div class="dialog-footer"><span id="motorState">Aguardando conexão</span></div>
       <p class="dialog-copy" id="connectionFailure" hidden></p>
       <details id="diagPanel"><summary>Diagnóstico ao vivo</summary><p id="diagReadout" aria-live="off">Aguardando leitura</p><button class="button button-secondary" id="exportDiagnostics" type="button" disabled>Exportar captura</button></details>

@@ -1,5 +1,20 @@
 # Compatibilidade do Malth Pro com jogos no Windows
 
+## Lista curta · Revisão de 04/12/2026
+
+| Jogo | Evidência para o Malth Pro |
+| --- | --- |
+| Euro Truck Simulator 2 | O usuário confirmou direção, força de retorno, terreno e, após a correção do câmbio, a ré. Há histórico de desconexão sob colisão. A validação integral de pedais e matriz continua pendente. |
+| American Truck Simulator | Compatibilidade esperada. Compartilha com ETS2 o sistema de FFB por força constante via DirectInput implementado pelo Leonardo. Sem confirmação física específica em ATS. [SCS Software](https://blog.scssoft.com/2021/10/force-feedback-faq.html) |
+| BeamNG.drive | Compatibilidade esperada com mapeamento manual de direção, pedais e FFB. A documentação prevê volantes de PC sem perfil pronto. [BeamNG](https://documentation.beamng.com/support/hardware/steering_wheel_setup/) |
+| Assetto Corsa (original) | Bom candidato com mapeamento manual. A Kunos declara suporte amplo a volantes e joysticks de PC. Resposta física do Malth Pro pendente. [Kunos na Steam](https://store.steampowered.com/app/244210/Assetto_Corsa/) |
+
+**Forza Horizon 4, Forza Horizon 5 e Need for Speed Heat.** As listas dos desenvolvedores descrevem modelos específicos. O FFB nativo com o Malth Pro continua sem confirmação nesses três títulos. [FH4](https://support.forza.net/hc/en-us/articles/360001984148-FH4-Supported-Wheels-and-Devices) · [FH5](https://support.forza.net/hc/en-us/articles/4409263414547-FH5-Supported-Wheels-and-Devices) · [NFS Heat](https://forums.ea.com/discussions/need-for-speed-franchise-discussion-en/under-the-hood-january-update/9436629)
+
+O aplicativo 1.5.8 usa o firmware 0.2.5. O jogo envia os efeitos diretamente à placa e pode continuar com o aplicativo fechado. Esta revisão de compatibilidade consultou documentação e o histórico da montagem.
+
+## Histórico da pesquisa de 2026
+
 Pesquisa: 30/10/2026. Aplicativo 1.2.6; firmware Leonardo 0.1.2; BTS7960 em 2PWM + 1DIR.
 
 Atualização de bancada03/11/2026: usuário confirmou direção no ETS2 e batente

@@ -486,9 +486,25 @@
     });
   }
 
+  function curvePoint(preset, percent) {
+    const x = percent / 100;
+    const y = preset === 'smooth' ? x * x * (3 - 2 * x) : preset === 'progressive' ? x * x : x;
+    return Math.round(1023 * y);
+  }
+
+  function updateCurvePreset() {
+    const select = $('#curvePreset');
+    const handbrake = curvePedal === 'handbrake';
+    select.disabled = handbrake;
+    select.value = handbrake ? 'linear' : ['linear', 'progressive', 'smooth'].find(preset =>
+      Array.from({ length: 10 }, (_, i) => (i + 1) * 10).every(percent =>
+        Number(activeProfile.settings[pointKey(curvePedal, percent)]) === curvePoint(preset, percent))) || 'custom';
+  }
+
   function renderBrakeLinearity() {
     const root = $('#linearityRows');
     root.replaceChildren();
+    if (curvePedal === 'handbrake') return;
     for (let percent = 10; percent <= 100; percent += 10) {
       const key = pointKey(curvePedal, percent);
       const row = document.createElement('div');
@@ -918,8 +934,8 @@
     $('#deadStart').value = activeProfile.settings[curvePedal+'DzBotCfg'];
     $('#deadEnd').value = activeProfile.settings[curvePedal+'DzTopCfg'];
     $('#undoCapture').disabled = !previousCaptures.has(activeProfile.pedalCalibration[curvePedal]);
-    $('#curvePreset').disabled = curvePedal === 'handbrake';
-    $('#linearityRows').hidden = curvePedal === 'handbrake';
+    $('#linearityPanel').classList.toggle('handbrake-editor', curvePedal === 'handbrake');
+    updateCurvePreset();
     drawBrakeCurve();
     renderShifterPosition();
     $('#deleteProfile').disabled = Boolean(activeProfile.base);
@@ -1420,7 +1436,10 @@
       if (input.id === 'steeringRange') renderSteeringAngle();
       if (input.dataset.setting === 'effectTypeCfg') $('#desktopEffectStatus').textContent = effectTypeLabels[value] || 'Desligado';
       if (input.dataset.setting === 'driveModeCfg') renderDriveMode();
-      if ((input.closest('#linearityRows') && input.type === 'range')) drawBrakeCurve();
+      if (input.closest('#linearityRows') && input.type === 'range') {
+        drawBrakeCurve();
+        updateCurvePreset();
+      }
       if (['enableShifterCfg', 'shifterModeCfg', 'yHighCfg', 'yLowCfg', 'xHighCfg', 'xMidCfg', 'xLowCfg'].includes(input.dataset.setting)) {
         renderShifterPosition();
       }
@@ -1566,11 +1585,9 @@
     const preset = event.target.value;
     if (!preset || curvePedal === 'handbrake') return;
     for (let p=10; p<=100; p+=10) {
-      const x=p/100;
-      const y=preset==='smooth' ? x*x*(3-2*x) : preset==='progressive' ? x*x : x;
-      activeProfile.settings[pointKey(curvePedal,p)] = Math.round(1023*y);
+      activeProfile.settings[pointKey(curvePedal,p)] = curvePoint(preset,p);
     }
-    event.target.value=''; renderSettings(); markDirty();
+    renderSettings(); markDirty();
   });
   for (const [id,key,other] of [['deadStart','DzBotCfg','DzTopCfg'],['deadEnd','DzTopCfg','DzBotCfg']]) {
     $('#'+id).addEventListener('change', event => {

@@ -3,14 +3,23 @@
 Aplicativo para Windows e firmware para Arduino Leonardo, desenvolvidos para
 configurar um volante com Force Feedback, pedais e câmbio.
 
-**Aplicativo Windows 1.5.7 · Firmware 0.2.5.** Escolha o tema claro ou escuro
+**Aplicativo Windows 1.5.8 · Firmware 0.2.5.** Escolha o tema claro ou escuro
 logo abaixo de **Intensidade**, em **Configurações → Aparência**. O jogo controla o Force Feedback diretamente,
 mesmo com o aplicativo fechado. A placa carrega o perfil salvo ao iniciar.
 
-| Tema claro | Tema escuro |
-| --- | --- |
-| ![Configurações do Malth Pro 1.5.4 no tema claro](docs/images/malth-pro-1.5.4-claro.png) | ![Configurações do Malth Pro 1.5.4 no tema escuro](docs/images/malth-pro-1.5.4-escuro.png) |
+## Interface do Malth Pro
 
+As quatro abas da versão 1.5.8, com leituras simuladas do volante. Clique em uma imagem para vê-la em tamanho original.
+
+| Principal | Force Feedback |
+| --- | --- |
+| [![Ângulo do volante e leitura dos pedais](docs/images/malth-pro-1.5.8-principal.png)](docs/images/malth-pro-1.5.8-principal.png) | [![Intensidade, batentes e ajustes dos efeitos de força](docs/images/malth-pro-1.5.8-force-feedback.png)](docs/images/malth-pro-1.5.8-force-feedback.png) |
+
+| Câmbio | Configurações |
+| --- | --- |
+| [![Marcha engatada e posição da alavanca no gráfico X/Y](docs/images/malth-pro-1.5.8-cambio.png)](docs/images/malth-pro-1.5.8-cambio.png) | [![Encoder, ponte H, aparência e imagem do volante](docs/images/malth-pro-1.5.8-configuracoes.png)](docs/images/malth-pro-1.5.8-configuracoes.png) |
+
+[Notas da versão 1.5.8](docs/UPDATE_1.5.8.md) ·
 [Notas da versão 1.5.7](docs/UPDATE_1.5.7.md) ·
 [Notas da versão 1.5.6](docs/UPDATE_1.5.6.md) ·
 [Notas da versão 1.5.5](docs/UPDATE_1.5.5.md) ·

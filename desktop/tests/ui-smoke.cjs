@@ -145,6 +145,27 @@ app.whenReady().then(async () => {
     assert.deepEqual([advanced.accelDzBotCfg,advanced.accelDzTopCfg,advanced.gainTriangleCfg],[10,15,45]);
     assert.deepEqual(advanced.buttonMap.slice(0,5),[5,2,3,4,1]);
     assert.match(await win.webContents.executeJavaScript("document.getElementById('diagReadout').textContent"), /128 recebidos · 2 rejeitados/);
+    const editor = await win.webContents.executeJavaScript(`(() => {
+      const el = id => document.getElementById(id);
+      el('connectDialog').close();
+      const change = (id, value) => {el(id).value = value; el(id).dispatchEvent(new Event('change', {bubbles:true}));};
+      const selected = () => el('curvePreset').value;
+      const values = [selected()];
+      change('curvePedal','clutch'); values.push(selected());
+      change('curvePreset','smooth'); values.push(selected());
+      el('linearityRows').querySelector('[data-nudge="1"]').click(); values.push(selected());
+      change('curvePedal','accel'); values.push(selected());
+      change('curvePedal','handbrake'); values.push(selected());
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const layout = {fixed:el('curvePreset').disabled, sliders:el('linearityRows').childElementCount,
+        footerBelow:rect('.linearity-actions').top >= rect('.linearity-graph').bottom-1,
+        wideChart:rect('.linearity-chart-area').width > rect('#linearityPanel').width*.85};
+      document.querySelector('[data-tab="output"]').click();
+      const preset=rect('#ffbPreset'), fine=rect('#fineForce');
+      return {values, ...layout, adjacent:preset.right <= fine.left && Math.abs(preset.top-fine.top)<2 && preset.width < 80};
+    })()`);
+    assert.deepEqual(editor, {values:['progressive','linear','smooth','custom','progressive','linear'],
+      fixed:true,sliders:0,footerBelow:true,wideChart:true,adjacent:true});
     fs.writeFileSync(path.join(root, 'firmware/build/ui-smoke-result.json'), JSON.stringify({ passed: true, optionalPedals: 'disabled-zero / enabled-live / disabled-zero', state: before,brakePreview }, null, 2));
     console.log('Interface Electron: pedais opcionais desabilitados zerados; habilitados com leitura real; mascara enviada ao firmware correta. Calibracao, conexao e comandos aprovados.');
     app.exit(0);
