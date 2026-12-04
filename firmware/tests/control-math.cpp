@@ -9,7 +9,7 @@ static void check(bool passed) { ++cases; if (!passed) ++failures; }
 int main() {
   using namespace Malth;
   Config c; defaultConfig(c);
-  check(REGISTER_COUNT == 65 && validConfig(c));
+  check(REGISTER_COUNT == 104 && validConfig(c));
   c.value[ANGLE] = 30; check(validConfig(c));
   c.value[ANGLE] = 1080; check(validConfig(c));
   c.value[ANGLE] = 29; check(!validConfig(c)); c.value[ANGLE] = 540;

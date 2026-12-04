@@ -19,7 +19,8 @@ enum Register : uint8_t {
   SINE_GAIN, DAMPER_GAIN, FRICTION_GAIN, INERTIA_GAIN,
   DAMPER_FILTER, FRICTION_FILTER, INERTIA_FILTER,
   DESKTOP_EFFECT, DESKTOP_FORCE, CONSTANT_SCALE, SPRING_SCALE, SINE_SCALE,
-  REGISTER_COUNT
+  ACCEL_CURVE, CLUTCH_CURVE = ACCEL_CURVE + 10, SQUARE_GAIN = CLUTCH_CURVE + 10,
+  TRIANGLE_GAIN, CONSTANT_FILTER, BUTTON_MAP, REGISTER_COUNT = BUTTON_MAP + 16
 };
 struct Config { int16_t value[REGISTER_COUNT]; };
 
@@ -29,6 +30,11 @@ inline void defaultConfig(Config& c) {
   c.value[DRIVE_MODE] = 2; c.value[PEDAL_MASK] = 3;
   for (uint8_t p = 0; p < 4; ++p) c.value[ACCEL_MAX + p * 2] = 1023;
   for (uint8_t p = 0; p < 10; ++p) c.value[BRAKE_10 + p] = ((p + 1) * 1023L + 5) / 10;
+  for (uint8_t i = 0; i < 10; ++i) {
+    c.value[ACCEL_CURVE + i] = c.value[CLUTCH_CURVE + i] = c.value[BRAKE_10 + i];
+  }
+  c.value[SQUARE_GAIN] = c.value[TRIANGLE_GAIN] = 100;
+  for (uint8_t i = 0; i < 16; ++i) c.value[BUTTON_MAP + i] = i;
   c.value[SHIFTER_MODE] = 1;
   c.value[Y_LOW] = c.value[X_LOW] = 256; c.value[Y_HIGH] = c.value[X_HIGH] = 768;
   c.value[X_MID] = 512;
@@ -53,22 +59,31 @@ inline bool validConfig(const Config& c) {
     int16_t lo = c.value[ACCEL_MIN + p * 2], hi = c.value[ACCEL_MAX + p * 2];
     if (lo < 0 || lo > 1023 || hi < 0 || hi > 1023 || lo == hi) return false;
   }
-  int16_t previous = 0;
-  for (uint8_t p = BRAKE_10; p <= BRAKE_100; ++p) {
-    if (c.value[p] < previous || c.value[p] > 1023) return false;
-    previous = c.value[p];
+  for (uint8_t pedal = 0; pedal < 3; ++pedal) {
+    uint8_t start = pedal == 0 ? ACCEL_CURVE : pedal == 1 ? BRAKE_10 : CLUTCH_CURVE;
+    int16_t previous = 0;
+    for (uint8_t p = start; p < start + 10; ++p) {
+      if (c.value[p] < previous || c.value[p] > 1023) return false;
+      previous = c.value[p];
+    }
   }
   // -1 = desabilitado, 0 = sequencial, 1 = H-Shifter, 2 = G27/G29 (re em D2).
   if (c.value[SHIFTER_MODE] < -1 || c.value[SHIFTER_MODE] > 2) return false;
   for (uint8_t p = Y_LOW; p <= GEAR_R_Y; ++p) if (c.value[p] < 0 || c.value[p] > 1023) return false;
   if (c.value[Y_LOW] >= c.value[Y_HIGH] || c.value[X_LOW] >= c.value[X_MID] || c.value[X_MID] >= c.value[X_HIGH]) return false;
-  for (uint8_t p = HARDLOCK; p < REGISTER_COUNT; ++p) if (c.value[p] < 0 || c.value[p] > 100) return false;
-  return c.value[MIN_FORCE] <= c.value[MAX_FORCE] && c.value[DESKTOP_EFFECT] <= 3;
+  for (uint8_t p = HARDLOCK; p < ACCEL_CURVE; ++p) if (c.value[p] < 0 || c.value[p] > 100) return false;
+  for (uint8_t p = SQUARE_GAIN; p < BUTTON_MAP; ++p) if ((uint16_t)c.value[p] > 100) return false;
+  uint16_t used = 0;
+  for (uint8_t i = BUTTON_MAP; i < REGISTER_COUNT; ++i) {
+    if ((uint16_t)c.value[i] >= 16) return false;
+    used |= 1U << c.value[i];
+  }
+  return used == 0xffff && c.value[MIN_FORCE] <= c.value[MAX_FORCE] && c.value[DESKTOP_EFFECT] <= 3;
 }
-inline uint16_t configCrc(const Config& c) {
+inline uint16_t configCrc(const Config& c, uint16_t size = sizeof(Config)) {
   uint16_t crc = 0xffff;
   const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&c);
-  for (uint16_t i = 0; i < sizeof(c); ++i) crc = crc16(crc, bytes[i]);
+  for (uint16_t i = 0; i < size; ++i) crc = crc16(crc, bytes[i]);
   return crc;
 }
 }

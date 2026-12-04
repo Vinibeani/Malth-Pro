@@ -27,12 +27,25 @@ class SerialDouble extends EventEmitter {
   }
   close(callback) { this.isOpen = false; this.emit('close'); callback?.(); }
 }
-test('o perfil real da interface vira 65 registradores e cabe nas linhas do AVR', () => {
+test('o perfil real da interface cabe nas linhas do AVR', () => {
   const profile = interfaceProfile();
   assert.equal(encodeProfile(profile).length, REGISTER_COUNT);
   assert(profileFrames(profile).every((line) => Buffer.byteLength(line) < 79));
   profile.pedalCalibration.accel = { min: 25.25, max: 78.75 };
   assert.deepEqual(encodeProfile(profile).slice(7, 9), [258, 806]);
+});
+test('zonas recortam o curso nos dois sentidos e perfis antigos mantêm a curva do freio', () => {
+  const p = interfaceProfile();
+  Object.assign(p.settings, {accelDzBotCfg: 10, accelDzTopCfg: 20, brakeDzBotCfg: 10, brakeDzTopCfg: 20});
+  p.pedalCalibration.brake = {min:100,max:0};
+  const legacy = encodeProfile(p,65), current = encodeProfile(p);
+  assert.deepEqual(current.slice(7,11), [102,818,921,205]);
+  assert.deepEqual(current.slice(0,65), legacy);
+  p.settings.accelPoint50 = 411;
+  assert.throws(()=>encodeProfile(p,65),/0.2.5/);
+  assert.equal(encodeProfile(p)[69],411);
+  p.settings.buttonMap[0]=2;
+  assert.throws(()=>encodeProfile(p),/Mapa/);
 });
 test('limites invalidos e modos fora da pinagem sao rejeitados antes de enviar', () => {
   for (const setting of [{ steeringAngleCfg: 29 }, { steeringAngleCfg: 1081 }, { pwmFreqCfg: '32KHz' },
@@ -52,7 +65,7 @@ test('handshake, ACKs fragmentados, perfil atomico e gravacao confirmada', async
     assert.equal(link.connected, true);
     const profile = interfaceProfile();
     const result = await link.sendProfile(profile, true);
-    assert.deepEqual(serial.committed, encodeProfile(profile));
+    assert.deepEqual(serial.committed, encodeProfile(profile, 65));
     assert.deepEqual(serial.frames.slice(-2), ['COMMIT', 'SAVE']);
     assert.equal(result.persisted, true);
   } finally { link.close(); }

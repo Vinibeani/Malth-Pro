@@ -1,11 +1,11 @@
 # Estado do Malth Pro
 
-Atualizado em 29/11/2026.
+Atualizado em 04/12/2026.
 
 ## Versoes
 
-- O pacote Windows 1.5.6 inclui o firmware 0.2.4 com seleção da ré no próprio Leonardo. O app 1.5.5 também é compatível.
-- A última leitura da placa identificou o firmware 0.2.3. A lógica de engate do 0.2.4 foi verificada em emulador. Gravação e confirmação no ETS2 pendentes.
+- A revisão 1.5.7 do aplicativo e 0.2.5 do Leonardo inclui curvas e zonas mortas por pedal, captura estável, inversão de eixo, ajustes de força, remapeamento e diagnóstico. Validação em emulador e no aplicativo com dados simulados. A instalação e a validação física desta revisão estão pendentes. [Notas de versão](UPDATE_1.5.7.md).
+- Na entrega 1.5.6/0.2.4, o usuário confirmou a distinção entre sexta e ré dentro do ETS2. A última identificação direta de versão registrada antes desta entrega foi 0.2.3.
 - Histórico de bancada 0.1.12: retorno e terreno confirmados, mas colisão posterior
   causou desconexão/travamento do ETS2; reinício da placa observado.
   Causa não determinada; estabilidade NÃO resolvida. Fonte12V desligada.

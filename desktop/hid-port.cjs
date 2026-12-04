@@ -22,6 +22,19 @@ class HidPort extends EventEmitter {
     } catch (error) { callback?.(error); }
   }
   set(_options, callback) { callback?.(); } // Sem DTR/baud na comunicacao HID.
+  async readDiagnostics() {
+    if (!this.isOpen || !this.authenticated) throw new Error('Volante desconectado.');
+    const packet = Buffer.from(await this.device.getFeatureReport(0x41, REPORT_SIZE));
+    if (!this.isOpen || packet.length !== REPORT_SIZE || packet[0] !== 0x41 || packet[1] !== 1)
+      throw new Error('Leitura de diagnóstico indisponível.');
+    return {
+      uptime: Math.floor(packet.readUInt32LE(34) / 1000),
+      overruns: packet.readUInt16LE(38), received: packet.readUInt16LE(50),
+      rejected: packet.readUInt16LE(52), created: packet.readUInt16LE(54), playing: packet[47],
+      enabled: Boolean(packet[5] & 2), paused: Boolean(packet[6]), bridgeEnabled: Boolean(packet[32] & 16),
+      forcePercent: packet.readInt32LE(12) / 100,
+    };
+  }
   write(text, callback) {
     const bytes = Buffer.from(text, 'utf8');
     if (!this.isOpen || bytes.length > PAYLOAD_SIZE) {

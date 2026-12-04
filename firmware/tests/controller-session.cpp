@@ -61,7 +61,7 @@ int main() {
   check(calculateForce(0,3001,millis()-1,2000)==gameForce);
 
   // D: o aplicativo abre no meio da corrida: HELLO nao interrompe e anuncia ffbAuto.
-  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.4\"") && strstr(reply, "\"g27\":1"));
+  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.5\"") && strstr(reply, "\"g27\":1"));
   run(5); check(motorOn() && force() == gameForce);
 
   // E: aplicativo fechado/travado (sem PING por 5 s); o jogo continua enviando: FFB continua.
@@ -133,8 +133,9 @@ int main() {
     }
     return host("COMMIT");
   };
-  Config invalid = g27; invalid.value[SHIFTER_MODE] = 3;
-  check(!send(invalid) && strstr(reply, "CONFIG") && config.value[SHIFTER_MODE] == 1);
+  g27.value[SHIFTER_MODE] = 3;
+  check(!send(g27) && strstr(reply, "CONFIG") && config.value[SHIFTER_MODE] == 1);
+  g27.value[SHIFTER_MODE] = 2;
   check(send(g27) && config.value[SHIFTER_MODE] == 2 && centered);
   auto stick = [](int x, int y) { testAnalog[4] = x; testAnalog[5] = y; };
   auto reverse = [](bool down) { if (down) PIND &= ~_BV(1); else PIND |= _BV(1); };
@@ -179,19 +180,23 @@ int main() {
   // Outros eixos e FFB seguem: volante e batente continuam com o cambio em uso.
   wheelAt(3500); run(10); check(motorOn() && force() < 0); wheelAt(0);
   // H-Shifter original: o botao nao altera nada; a re continua sendo a posicao R calibrada.
-  Config h = g27; defaultConfig(h);
+  Config& h = g27; defaultConfig(h);
   check(send(h) && config.value[SHIFTER_MODE] == 1);
   reverse(true); stick(640, 900); run(10); check(gear == 6 && hid(21) && !hid(23));
   stick(896, 900); run(10); check(gear == 8 && hid(23));
   reverse(false); stick(896, 100); run(10); check(gear == 7 && hid(22) && gearButtons() == 1);
   // Sequencial: o botao tambem nao interfere.
-  Config sequential = h; sequential.value[SHIFTER_MODE] = 0;
-  check(send(sequential) && config.value[SHIFTER_MODE] == 0);
+  h.value[SHIFTER_MODE] = 0;
+  check(send(h) && config.value[SHIFTER_MODE] == 0);
   reverse(true); stick(512, 512); run(10); check(gearButtons() == 0);
   reverse(false);
 
   for (uint8_t mode = 0; mode < 3; ++mode) {
-    h = mode == 2 ? g27 : h; h.value[SHIFTER_MODE] = mode;
+    if (mode == 2) {
+      h.value[X_LOW]=341; h.value[X_MID]=682; h.value[X_HIGH]=1023;
+      for (uint8_t i=0;i<12;++i) h.value[GEAR_1_X+i]=g27Points[i];
+    }
+    h.value[SHIFTER_MODE] = mode;
     check(send(h));
     stick(mode == 2 ? 853 : 640, 900); reverse(true); run(10);
     h.value[SHIFTER_MODE] = -1;
@@ -207,5 +212,56 @@ int main() {
     check(send(h)); run(10); check(gear != 0 || mode == 0);
   }
   check(host("HELLO 2") && strstr(reply, "\"sOff\":1") && strlen(reply) < sizeof(reply));
+  defaultConfig(h);
+  h.value[PEDAL_MASK] = 7;
+  for (uint8_t i = 0; i < 5; ++i) {
+    h.value[ACCEL_CURVE+i] = 0;
+    h.value[CLUTCH_CURVE+i] = 128;
+  }
+  h.value[BUTTON_MAP] = 1; h.value[BUTTON_MAP+1] = 0;
+  check(send(h));
+  testAnalog[0] = testAnalog[1] = testAnalog[2] = 511;
+  matrixButtons = 1; matrixRow = 1;
+  reportInputs(0,3001);
+  check(wheel.y == 0 && wheel.z > 508 && wheel.z < 514 && wheel.rx == 128);
+  check(hid(1) && !hid(0));
+  h.value[BUTTON_MAP+1] = 1;
+  check(!send(h) && config.value[BUTTON_MAP+1] == 0);
+  h.value[BUTTON_MAP+1] = 0;
+  h.value[INVERT] = 1; check(send(h)); wheelAt(500); run(10); check(wheel.x < 0);
+  // Recover the old 65-register layout, then persist extended fields and reload.
+  const uint16_t legacyBytes = 65 * sizeof(int16_t);
+  eeprom_update_block(&h, (void*)0, legacyBytes);
+  eeprom_update_word((uint16_t*)legacyBytes, 42);
+  eeprom_update_word((uint16_t*)(legacyBytes+2), recordCrc(h,42,legacyBytes));
+  eeprom_update_byte((uint8_t*)(legacyBytes+4), 1);
+  eeprom_update_byte((uint8_t*)(legacyBytes+5), 0xa5);
+  loadSavedConfig();
+  check(generation == 42 && config.value[INVERT] && config.value[BUTTON_MAP] == 0 && config.value[CLUTCH_CURVE] == 102);
+  check(send(h) && host("SAVE"));
+  while (saving) serviceSave();
+  loadSavedConfig();
+  check(generation == 43 && config.value[CLUTCH_CURVE] == 128 && config.value[BUTTON_MAP] == 1);
+  wheelAt(0); report(RESET,2); testHid.pidReportHandler.CreateNewEffect(&create);
+  report(ETS_SET,sizeof(ETS_SET)); report(ETS_FORCE,sizeof(ETS_FORCE)); report(ETS_START,sizeof(ETS_START));
+  config.value[CONSTANT_FILTER] = 100;
+  int32_t first = calculateForce(0,3001,millis(),2000);
+  check(first < 0 && first > gameForce);
+  config.value[CONSTANT_FILTER] = 0;
+  check(calculateForce(0,3001,millis(),2000) == gameForce);
+  config.value[CONSTANT_FILTER] = 100;
+  const uint8_t zero[] = {5,1,0,0};
+  report(zero, sizeof(zero)); check(calculateForce(0,3001,millis(),2000) == 0);
+  auto& effect = testHid.pidReportHandler.g_EffectStates[1];
+  effect.magnitude = 1000; effect.period = 1000;
+  for (uint8_t wave = 0; wave < 2; ++wave) {
+    effect.effectType = wave ? USB_EFFECT_TRIANGLE : USB_EFFECT_SQUARE;
+    const uint8_t reg = wave ? TRIANGLE_GAIN : SQUARE_GAIN;
+    int32_t full = calculateForce(0,3001,millis(),2000);
+    config.value[reg] = 50;
+    check(full != 0 && calculateForce(0,3001,millis(),2000) == full / 2);
+    config.value[reg] = 0;
+    check(calculateForce(0,3001,millis(),2000) == 0);
+  }
   testResult[1] = cases; testResult[2] = failures; testResult[0] = 0xa5; for (;;) {}
 }

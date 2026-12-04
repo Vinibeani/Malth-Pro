@@ -1,4 +1,5 @@
-const REGISTER_COUNT = 65;
+const REGISTER_COUNT = 104;
+const LEGACY_COUNT = 65;
 const PROTOCOL = 2;
 const DEVICE = 'MalthPro';
 
@@ -8,7 +9,7 @@ function number(value, fallback, lo, hi, label) {
   return Math.round(result);
 }
 
-function encodeProfile(profile) {
+function encodeProfile(profile, registerCount = REGISTER_COUNT) {
   if (!profile || typeof profile.settings !== 'object' || !profile.settings) throw new TypeError('Perfil inválido.');
   const s = profile.settings;
   const driveMode = { '2PWM + 1DIR': 2, '1PWM + 1DIR': 4 }[s.driveModeCfg ?? '2PWM + 1DIR'];
@@ -33,7 +34,13 @@ function encodeProfile(profile) {
     number(max, 100, 0, 100, `${label} máximo`);
     const rest = Math.round(min * 1023 / 100), pressed = Math.round(max * 1023 / 100);
     if (rest === pressed) throw new RangeError(`${label}: capture leituras diferentes com o pedal solto e pressionado.`);
-    regs.push(rest, pressed);
+    const bottom = number(s[pedal + 'DzBotCfg'], 0, 0, 99, label + ' zona inicial');
+    const top = number(s[pedal + 'DzTopCfg'], 0, 0, 99, label + ' zona final');
+    const span = pressed - rest;
+    const start = rest + Math.round(span * bottom / 100);
+    const end = pressed - Math.round(span * top / 100);
+    if (bottom + top >= 100 || start === end) throw new RangeError(label + ': as zonas mortas eliminam o curso útil.');
+    regs.push(start, end);
   }
   let previous = 0;
   for (let percent = 10; percent <= 100; percent += 10) {
@@ -67,12 +74,32 @@ function encodeProfile(profile) {
   for (const key of ['constantScaleCfg', 'springScaleCfg', 'sineScaleCfg']) {
     regs.push(number(s[key], 50, 0, 100, 'Escala da força'));
   }
-  if (regs.length !== REGISTER_COUNT) throw new Error('Versão do protocolo inconsistente.');
+  const extra = [];
+  const neutral = [];
+  for (const pedal of ['accel', 'clutch']) {
+    let last = 0;
+    for (let percent = 10; percent <= 100; percent += 10) {
+      const linear = Math.round(percent * 1023 / 100);
+      last = number(s[pedal + 'Point' + percent], linear, last, 1023, 'Curva de ' + pedal);
+      extra.push(last); neutral.push(linear);
+    }
+  }
+  for (const [key, value] of [['gainSquareCfg',100], ['gainTriangleCfg',100], ['constantFilterCfg',0]]) {
+    extra.push(number(s[key], value, 0, 100, key)); neutral.push(value);
+  }
+  const map = s.buttonMap ?? Array.from({length:16}, (_, i) => i + 1);
+  if (!Array.isArray(map) || map.length !== 16 || new Set(map).size !== 16 ||
+      !map.every(n => Number.isInteger(n) && n >= 1 && n <= 16)) throw new RangeError('Mapa de botões inválido.');
+  map.forEach((n, i) => { extra.push(n - 1); neutral.push(i); });
+  if (registerCount === LEGACY_COUNT && extra.some((v, i) => v !== neutral[i]))
+    throw new Error('Estes ajustes de pedal, força ou botões requerem o firmware 0.2.5.');
+  if (registerCount === REGISTER_COUNT) regs.push(...extra);
+  if (regs.length !== registerCount) throw new Error('Versão do protocolo inconsistente.');
   return regs;
 }
 
-function profileFrames(profile) {
-  const regs = encodeProfile(profile);
+function profileFrames(profile, registerCount) {
+  const regs = encodeProfile(profile, registerCount);
   const frames = ['BEGIN'];
   for (let offset = 0; offset < regs.length; offset += 6) {
     frames.push(`SET ${offset} ${regs.slice(offset, offset + 6).join(' ')}`);
@@ -98,4 +125,4 @@ function deviceErrorMessage(error, { operation = error?.operation || 'open' } = 
   if (/file not found|cannot find|no such file|port is not open|invalid handle/i.test(message)) return 'A porta USB ficou indisponível. A reconexão será tentada automaticamente quando ela retornar.';
   return message;
 }
-module.exports = { PROTOCOL, DEVICE, REGISTER_COUNT, encodeProfile, profileFrames, protocolErrors, deviceErrorMessage };
+module.exports = { PROTOCOL, DEVICE, REGISTER_COUNT, LEGACY_COUNT, encodeProfile, profileFrames, protocolErrors, deviceErrorMessage };

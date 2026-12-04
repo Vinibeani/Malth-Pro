@@ -4,8 +4,10 @@
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const pedalAxes = { accel: 1, brake: 2, clutch: 3, handbrake: 4 };
   const shifterAxes = { x: 5, y: 6 };
-  const pedalRestAtHigh = new Map();
-  const latestPedalReadings = {};
+  let curvePedal = 'brake';
+  const pedalSamples = [];
+  const previousCaptures = new WeakMap();
+  const pointKey = (pedal, percent) => pedal === 'brake' ? 'brakeLin' + percent + 'Cfg' : pedal + 'Point' + percent;
   let activeGamepadId = '';
   let lastConnectionLabel = '';
   let nativeDeviceConnected = false;
@@ -13,7 +15,6 @@
   let nativeStateTime = 0;
   let latestShifterPosition = null;
   let latestSteeringAxis = null;
-  let latestSteeringFromFirmware = false;
   let steeringCenterAxis = 0;
   let sequentialGear = 0;
   let sequentialShiftDirection = 0;
@@ -106,6 +107,10 @@
     brakeDzBotCfg: 0,
     brakeCurveCfg: 'Exponential',
     ...brakeCurveDefaults,
+    ...Object.fromEntries(['accel','clutch'].flatMap(pedal => Array.from({length:10}, (_, i) =>
+      [pointKey(pedal, (i+1)*10), Math.round((i+1)*1023/10)]))),
+    handbrakeDzBotCfg: 0, handbrakeDzTopCfg: 0, constantFilterCfg: 0,
+    buttonMap: Array.from({length:16}, (_, i) => i + 1),
     enableClutchCfg: false,
     clutchDzTopCfg: 0,
     clutchDzBotCfg: 0,
@@ -180,6 +185,7 @@
   const userErrorMessage = (error) => String(error?.message || 'Não foi possível concluir a operação.')
     .replace(/^Error invoking remote method '[^']+': (?:[A-Za-z]*Error): /, '');
   const gainDefaults = {
+    gainSquareCfg: 100, gainTriangleCfg: 100, constantFilterCfg: 0,
     gainConstantCfg: 70, gainSpringCfg: 50, gainSineCfg: 50,
     constantScaleCfg: 50, springScaleCfg: 50, sineScaleCfg: 50,
     gainDamperCfg: 50, gainFrictionCfg: 100, gainInertiaCfg: 50,
@@ -256,6 +262,7 @@
             if (Object.hasOwn(profile.settings, key)) settings[key] = profile.settings[key];
           });
           clampSteeringAngle(settings);
+          if (!validButtonMap(settings.buttonMap)) settings.buttonMap = [...defaults.buttonMap];
           sanitizeShifterCalibrations(settings);
           const calibration = calibrationDefaults();
           Object.keys(calibration).forEach((pedal) => {
@@ -483,10 +490,10 @@
     const root = $('#linearityRows');
     root.replaceChildren();
     for (let percent = 10; percent <= 100; percent += 10) {
-      const key = `brakeLin${percent}Cfg`;
+      const key = pointKey(curvePedal, percent);
       const row = document.createElement('div');
       row.className = 'linearity-row';
-      row.innerHTML = `<span>${percent}%</span><input class="range-input" type="range" min="0" max="1023" step="1" data-setting="${key}" aria-label="Conversão do freio em ${percent}%"><output data-value="${key}"></output><button class="curve-nudge" type="button" data-nudge="-1" data-target="${key}" aria-label="Diminuir ${percent}%">‹</button><button class="curve-nudge" type="button" data-nudge="1" data-target="${key}" aria-label="Aumentar ${percent}%">›</button>`;
+      row.innerHTML = `<span>${percent}%</span><input class="range-input" type="range" min="0" max="1023" step="1" data-setting="${key}" aria-label="Conversão do pedal em ${percent}%"><output data-value="${key}"></output><button class="curve-nudge" type="button" data-nudge="-1" data-target="${key}" aria-label="Diminuir ${percent}%">‹</button><button class="curve-nudge" type="button" data-nudge="1" data-target="${key}" aria-label="Aumentar ${percent}%">›</button>`;
       root.append(row);
     }
   }
@@ -494,7 +501,7 @@
   function drawBrakeCurve() {
     const coordinates = [];
     for (let percent = 0; percent <= 100; percent += 10) {
-      const setting = activeProfile.settings[`brakeLin${percent}Cfg`];
+      const setting = curvePedal === "handbrake" ? Math.round(percent * 1023 / 100) : activeProfile.settings[pointKey(curvePedal, percent)];
       const value = percent === 0 ? 0 : Math.round(Math.max(0, Math.min(1023, Number(setting) || 0)));
       const x = 42 + (percent / 100) * 218;
       const y = 210 - (value / 1023) * 195;
@@ -692,10 +699,7 @@
     const centeredAxis = Math.max(-1, Math.min(1, axis)) - steeringCenterAxis;
     const availableRange = centeredAxis >= 0 ? 1 - steeringCenterAxis : steeringCenterAxis + 1;
     const normalized = availableRange > 0 ? Math.max(-1, Math.min(1, centeredAxis / availableRange)) : 0;
-    // A telemetria nativa ja inclui INVERT aplicado pelo firmware.
-    // Somente a previa de um controle generico precisa desta transformacao.
-    const direction = !latestSteeringFromFirmware && activeProfile.settings.invertSteeringCfg ? -1 : 1;
-    const angle = Math.round(normalized * Number(activeProfile.settings.steeringAngleCfg) / 2 * direction);
+    const angle = Math.round(normalized * Number(activeProfile.settings.steeringAngleCfg) / 2);
     wheel.style.transform = `rotate(${angle}deg)`;
     readout.textContent = `${angle}°`;
   }
@@ -725,15 +729,20 @@
     matrixButtonMask = mask;
     const label = available ? 'Conectado' : live ? 'Atualize o firmware do Leonardo' :
       nativeDeviceConnected ? 'Aguardando leitura' : 'Aguardando o volante';
-    const reading = `${mask}:${label}`;
+    const rawMatrix = Number.isInteger(live?.buttons);
+    const map = activeProfile.settings.buttonMap;
+    const reading = `${mask}:${label}:${rawMatrix}:${map.join(',')}`;
     if (reading === lastMatrixReading) return;
     lastMatrixReading = reading;
     matrixKeys.forEach((key, index) => {
       const pressed = available && Boolean(mask & (1 << index));
+      const caption = rawMatrix && map[index] !== index + 1 ? `${index + 1} → ${map[index]}` : String(index + 1);
+      key.querySelector('strong').textContent = caption;
+      key.title = rawMatrix ? `Entrada física ${index+1} · USB no perfil ${map[index]}` : `Botão USB ${index+1}`;
       const state = available ? pressed ? 'Pressionado' : 'Solto' : '—';
       key.classList.toggle('is-pressed', pressed);
       key.classList.toggle('is-unavailable', !available);
-      key.setAttribute('aria-label', `Botão ${index + 1}: ${available ? state.toLowerCase() : 'aguardando leitura'}`);
+      key.setAttribute('aria-label', `${key.title}: ${available ? state.toLowerCase() : 'aguardando leitura'}`);
     });
     if (activeProfile.settings.showMatrixCfg === true) renderShifterPosition();
     $('#matrixConnection').classList.toggle('is-connected', available);
@@ -756,18 +765,10 @@
     if (identity !== activeGamepadId) {
       activeGamepadId = identity;
       steeringCenterAxis = 0;
-      pedalRestAtHigh.clear();
-      if (gamepad) {
-        Object.values(pedalAxes).forEach((axisIndex) => {
-          const initial = Number(gamepad.axes[axisIndex]);
-          pedalRestAtHigh.set(axisIndex, Number.isFinite(initial) && initial > 0.75);
-        });
-      }
     }
 
     const steeringAxis = live ? live.steering / 32767 : gamepad ? Number(gamepad.axes[0]) : NaN;
     latestSteeringAxis = Number.isFinite(steeringAxis) ? steeringAxis : null;
-    latestSteeringFromFirmware = Boolean(live);
     renderSteeringWheel();
 
     $$('[data-pedal-meter]').forEach((meter) => {
@@ -777,7 +778,11 @@
       const enabled = Boolean(activeProfile.settings[enabledKey]);
       meter.setAttribute('aria-disabled', String(!enabled));
       if (!enabled) {
-        latestPedalReadings[pedal] = null;
+        if (pedal === curvePedal) {
+          $('#calibrationRange').textContent = 'Pedal desabilitado';
+          for (const id of ['curveRawReadout','curveInputReadout','curveConvReadout','curveUsb']) $('#'+id).textContent='—';
+          $('#brakeLivePoint').setAttribute('hidden','');
+        }
         meter.firstElementChild.style.width = '0%';
         meter.setAttribute('aria-valuenow', '0');
         meter.title = 'Pedal desabilitado';
@@ -792,15 +797,20 @@
       const pedalIndex = ['accel', 'brake', 'clutch', 'handbrake'].indexOf(pedal);
       if (live) rawPercent = live.raw[pedalIndex] * 100 / 1023;
       // O Gamepad ja contem calibracao/curva HID; so telemetria fornece o bruto.
-      latestPedalReadings[pedal] = live ? rawPercent : null;
       const calibration = activeProfile.pedalCalibration[pedal];
       const min = Number(calibration.min);
       const max = Number(calibration.max);
-      const input = live ? window.MalthPedalMath.calibrated(live.raw[pedalIndex], Math.round(min * 1023 / 100), Math.round(max * 1023 / 100)) : 0;
-      const points = Array.from({length:10}, (_, i) => Math.round(Number(activeProfile.settings[`brakeLin${(i+1)*10}Cfg`])));
-      const output = live ? (pedal === 'brake' ? window.MalthPedalMath.brake(input, points) : input) : rawPercent * 1023 / 100;
+      const rest = Math.round(min * 1023 / 100), pressed = Math.round(max * 1023 / 100);
+      const start = rest + Math.round((pressed-rest)*activeProfile.settings[pedal+'DzBotCfg']/100);
+      const end = pressed - Math.round((pressed-rest)*activeProfile.settings[pedal+'DzTopCfg']/100);
+      const input = live ? window.MalthPedalMath.calibrated(live.raw[pedalIndex], start, end) : 0;
+      const points = Array.from({length:10}, (_, i) => Math.round(Number(activeProfile.settings[pointKey(pedal, (i+1)*10)])));
+      const output = live ? (pedal === 'handbrake' ? input : window.MalthPedalMath.brake(input, points)) : rawPercent * 1023 / 100;
       const fill = output * 100 / 1023;
-      if (pedal === 'brake') {
+      if (pedal === curvePedal) {
+        const recent = pedalSamples.filter(s => performance.now()-s.time < 350).map(s => s.raw[pedalIndex]);
+        $('#calibrationRange').textContent = `Curso ${rest} → ${pressed} · Oscilação: ${live && recent.length >= 3 ? Math.max(...recent)-Math.min(...recent) : '—'}`;
+        $('#curveUsb').textContent = Number.isFinite(axis) ? String(Math.round((axis+1)*1023/2)) : '—';
         $('#curveRawReadout').textContent = live ? String(live.raw[pedalIndex]) : '—';
         $('#curveInputReadout').textContent = live ? String(input) : '—';
         $('#curveConvReadout').textContent = live ? String(output) : '—';
@@ -905,6 +915,11 @@
     renderSteeringAngle();
     $('#desktopEffectStatus').textContent = effectTypeLabels[activeProfile.settings.effectTypeCfg] || 'Desligado';
     renderDriveMode();
+    $('#deadStart').value = activeProfile.settings[curvePedal+'DzBotCfg'];
+    $('#deadEnd').value = activeProfile.settings[curvePedal+'DzTopCfg'];
+    $('#undoCapture').disabled = !previousCaptures.has(activeProfile.pedalCalibration[curvePedal]);
+    $('#curvePreset').disabled = curvePedal === 'handbrake';
+    $('#linearityRows').hidden = curvePedal === 'handbrake';
     drawBrakeCurve();
     renderShifterPosition();
     $('#deleteProfile').disabled = Boolean(activeProfile.base);
@@ -914,7 +929,7 @@
   function renderDriveMode() {
     $('#driveModeNote').textContent = activeProfile.settings.driveModeCfg === '1PWM + 1DIR'
       ? 'D8: habilitação · D9: PWM · D10: direção. Requer firmware 0.1.2.'
-      : 'D8: habilitação comum · D9/D10: PWM. Os modos com 2DIR exigem outra ligação.';
+      : 'D8: habilitação comum · D9/D10: PWM.';
   }
 
   function persistProfiles() {
@@ -931,7 +946,15 @@
     }
   }
 
+  function validButtonMap(map) {
+    return Array.isArray(map) && map.length === 16 && new Set(map).size === 16 &&
+      map.every(n => Number.isInteger(n) && n >= 1 && n <= 16);
+  }
   function validCalibration() {
+    const settings=activeProfile.settings;
+    if (!validButtonMap(settings.buttonMap)) {
+      showToast('Mapa de botões inválido.'); return false;
+    }
     if (shifterCalibrationMode) {
       if (shifterAxisDraft.size) {
         showToast('Capture o outro extremo do eixo antes de concluir.'); return false;
@@ -949,14 +972,24 @@
         return false;
       }
     }
-    let previous = 0;
+    for (const pedal of ['accel','brake','clutch','handbrake']) {
+      const bottom=settings[pedal+'DzBotCfg'], top=settings[pedal+'DzTopCfg'];
+      const calibration=activeProfile.pedalCalibration[pedal];
+      const rest=Math.round(calibration.min*1023/100), pressed=Math.round(calibration.max*1023/100);
+      if (![bottom,top].every(n=>Number.isInteger(n)&&n>=0) || bottom+top>=100 ||
+          rest+Math.round((pressed-rest)*bottom/100)===pressed-Math.round((pressed-rest)*top/100)) {
+        showToast('Confira as zonas mortas e o curso do pedal.'); return false;
+      }
+      if (pedal === 'handbrake') continue;
+      let previous = 0;
     for (let percent=10; percent<=100; percent+=10) {
-      const point=Number(activeProfile.settings[`brakeLin${percent}Cfg`]);
+      const point=Number(activeProfile.settings[pointKey(pedal,percent)]);
       if (!Number.isFinite(point) || point<previous || point>1023) {
-        showToast('A curva do freio deve crescer de 0 a 1023, sem pontos em ordem inversa.');
+        showToast('A curva do pedal deve crescer de 0 a 1023, sem pontos em ordem inversa.');
         return false;
       }
       previous=point;
+    }
     }
     return true;
   }
@@ -996,7 +1029,7 @@
       const saved = profiles.find((profile) => profile.id === activeProfile.id);
       sendActiveProfileToDevice(false, saved || profiles.find((profile) => profile.base) || profiles[0]);
     }
-    if (!nativeDeviceConnected) nativeState = null;
+    if (!nativeDeviceConnected) { nativeState = null; pedalSamples.length = 0; }
     renderMotorState();
     if (event.state === 'error') showToast(`USB: ${event.detail || 'não foi possível comunicar com o Arduino.'}`);
   });
@@ -1016,6 +1049,8 @@
         (message.buttons !== undefined && (!Number.isInteger(message.buttons) || message.buttons < 0 || message.buttons > 65535)) ||
         (message.rev !== undefined && message.rev !== 0 && message.rev !== 1)) return;
     nativeState = message; nativeStateTime = performance.now();
+    pedalSamples.push({time:nativeStateTime, raw:message.raw.slice(0,4)});
+    if (pedalSamples.length > 5) pedalSamples.shift();
     steeringCenterAxis = 0;
     renderMotorState();
   });
@@ -1060,13 +1095,18 @@
 
   function capturePedalEndpoint(button) {
     const { capturePedal: pedal, endpoint } = button.dataset;
-    const reading = latestPedalReadings[pedal];
-    if (!Number.isFinite(reading)) return;
-    const value = Math.round(Math.max(0, Math.min(100, reading)) * 100) / 100;
+    const axis = ['accel','brake','clutch','handbrake'].indexOf(pedal);
+    const samples = pedalSamples.filter(sample => performance.now()-sample.time < 350)
+      .map(sample => sample.raw[axis]).sort((a,b) => a-b);
+    if (samples.length < 3 || samples[samples.length-1]-samples[0] > 8) {
+      showToast('Mantenha o pedal parado no extremo e capture novamente.'); return;
+    }
+    const value = Math.round(samples[Math.floor(samples.length/2)] * 10000 / 1023) / 100;
     const calibration = activeProfile.pedalCalibration[pedal];
     const other = endpoint === 'min' ? calibration.max : calibration.min;
     const valid = Math.round(value * 1023 / 100) !== Math.round(other * 1023 / 100);
-    if (!valid) return;
+    if (!valid) { showToast('Os dois extremos coincidem.'); return; }
+    previousCaptures.set(calibration, {...calibration});
     calibration[endpoint] = value;
     renderSettings();
     markDirty();
@@ -1253,6 +1293,7 @@
           if (Object.hasOwn(candidate.settings, key)) settings[key] = candidate.settings[key];
         });
         clampSteeringAngle(settings);
+        if (!validButtonMap(settings.buttonMap)) throw new Error('Mapa de botões inválido');
         sanitizeShifterCalibrations(settings);
         const calibration = calibrationDefaults();
         Object.keys(calibration).forEach((pedal) => {
@@ -1360,10 +1401,10 @@
       if (input.dataset.setting === 'enableShifterCfg' && shifterCalibrationMode) $('#calibrateButton').click();
       let value = input.type === 'checkbox' ? input.checked :
         (input.type === 'number' || input.type === 'range') ? (input.value === '' ? '' : Number(input.value)) : input.value;
-      if (input.dataset.setting.startsWith('brakeLin')) {
+      if ((input.closest('#linearityRows') && input.type === 'range')) {
         const percent = Number(input.dataset.setting.match(/\d+/)[0]);
-        const low = percent === 10 ? 0 : Number(activeProfile.settings[`brakeLin${percent-10}Cfg`]);
-        const high = percent === 100 ? 1023 : Number(activeProfile.settings[`brakeLin${percent+10}Cfg`]);
+        const low = percent === 10 ? 0 : Number(activeProfile.settings[pointKey(curvePedal,percent-10)]);
+        const high = percent === 100 ? 1023 : Number(activeProfile.settings[pointKey(curvePedal,percent+10)]);
         value = Math.max(low, Math.min(high, Number(value)));
         input.value = value;
       }
@@ -1379,7 +1420,7 @@
       if (input.id === 'steeringRange') renderSteeringAngle();
       if (input.dataset.setting === 'effectTypeCfg') $('#desktopEffectStatus').textContent = effectTypeLabels[value] || 'Desligado';
       if (input.dataset.setting === 'driveModeCfg') renderDriveMode();
-      if (input.dataset.setting.startsWith('brakeLin')) drawBrakeCurve();
+      if ((input.closest('#linearityRows') && input.type === 'range')) drawBrakeCurve();
       if (['enableShifterCfg', 'shifterModeCfg', 'yHighCfg', 'yLowCfg', 'xHighCfg', 'xMidCfg', 'xLowCfg'].includes(input.dataset.setting)) {
         renderShifterPosition();
       }
@@ -1408,6 +1449,38 @@
     renderSettings(); markDirty();
   });
 
+  function openAdvanced(title) {
+    $('#advancedTitle').textContent = title;
+    $('#advancedFields').replaceChildren();
+    $('#advancedDialog').showModal();
+    return $('#advancedFields');
+  }
+  $('#advancedDone').onclick = () => $('#advancedDialog').close();
+  $('#fineForce').onclick = () => {
+    const root = openAdvanced('Ajuste fino do Force Feedback');
+    for (const [key, text] of [['gainSquareCfg','Onda quadrada'],['gainTriangleCfg','Onda triangular'],['constantFilterCfg','Filtro da força constante']]) {
+      const label = document.createElement('label'); label.textContent = text+' (%)';
+      const input = document.createElement('input'); input.type='range'; input.min=0; input.max=100;
+      input.dataset.setting=key; input.value=activeProfile.settings[key];
+      const out = document.createElement('output'); out.dataset.value=key; out.textContent=input.value;
+      label.append(input,out); root.append(label);
+    }
+  };
+  $('#mapButtons').onclick = () => {
+    const root = openAdvanced('Botão físico → botão USB');
+    const map = activeProfile.settings.buttonMap;
+    const selectors = [];
+    map.forEach((target, index) => {
+      const label=document.createElement('label'); label.textContent='Entrada '+(index+1);
+      const select=document.createElement('select');
+      for(let n=1;n<=16;n++) select.add(new Option('USB '+n,String(n)));
+      select.value=target; selectors.push(select); label.append(select); root.append(label);
+      select.onchange=() => {
+        const next=Number(select.value), previous=map[index], swap=map.indexOf(next);
+        map[index]=next; map[swap]=previous; selectors[swap].value=previous; markDirty();
+      };
+    });
+  };
   $('#newProfile').addEventListener('click', createProfile);
   $('#renameProfile').addEventListener('click', openProfileNameDialog);
   $('#profileNameForm').addEventListener('submit', saveProfileName);
@@ -1427,6 +1500,47 @@
     markDirty();
   });
   $('#connectButton').addEventListener('click', () => $('#connectDialog').showModal());
+  const diagnosticPanel = $('#diagPanel');
+  let diagnosticSession = 0, diagnosticTimer;
+  const diagnosticSamples = [];
+  $('#exportDiagnostics').onclick = () => {
+    const blob = new Blob([JSON.stringify(diagnosticSamples,null,2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = 'MalthPro-diagnostico.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  };
+  diagnosticPanel.addEventListener('toggle', () => {
+    const session = ++diagnosticSession;
+    clearTimeout(diagnosticTimer);
+    if (!diagnosticPanel.open) return;
+    diagnosticSamples.length = 0;
+    $('#exportDiagnostics').disabled = true;
+    const refresh = async () => {
+      const output = $('#diagReadout');
+      try {
+        const d = await window.malthDesktop?.readDiagnostics();
+        if (session !== diagnosticSession) return;
+        if (d) {
+          diagnosticSamples.push({hora: new Date().toISOString(), ...d});
+          if (diagnosticSamples.length > 60) diagnosticSamples.shift();
+          $('#exportDiagnostics').disabled = false;
+        }
+        output.textContent = d ? [
+          `Placa ligada há ${d.uptime} s · Ciclos atrasados: ${d.overruns}`,
+          `Relatórios do jogo: ${d.received} recebidos · ${d.rejected} rejeitados`,
+          `Efeitos: ${d.created} criados · ${d.playing} em execução`,
+          `Atuadores: ${d.enabled ? 'habilitados' : 'desabilitados'} · Jogo: ${d.paused ? 'pausado' : 'sem pausa PID'}`,
+          `Força calculada: ${d.forcePercent.toLocaleString('pt-BR')}% · Saída D8: ${d.bridgeEnabled ? 'ligada' : 'desligada'}`,
+        ].join('\n') : 'Aguardando conexão com a placa';
+      } catch {
+        if (session === diagnosticSession) output.textContent = 'Leitura de diagnóstico indisponível';
+      }
+      if (session === diagnosticSession && diagnosticPanel.open) diagnosticTimer = setTimeout(refresh, 500);
+    };
+    refresh();
+  });
+  $('#connectDialog').addEventListener('close', () => { diagnosticPanel.open = false; });
   $('#centerButton').addEventListener('click', async () => {
     if (nativeDeviceConnected) {
       try {
@@ -1445,9 +1559,36 @@
     showToast('Centro do volante definido pela posição atual.');
   });
   $('#brakeLinearity').addEventListener('click', () => $('#inputLayout').classList.add('is-linearity'));
+  $('#curvePedal').addEventListener('change', event => {
+    curvePedal = event.target.value; renderBrakeLinearity(); renderSettings();
+  });
+  $('#curvePreset').addEventListener('change', event => {
+    const preset = event.target.value;
+    if (!preset || curvePedal === 'handbrake') return;
+    for (let p=10; p<=100; p+=10) {
+      const x=p/100;
+      const y=preset==='smooth' ? x*x*(3-2*x) : preset==='progressive' ? x*x : x;
+      activeProfile.settings[pointKey(curvePedal,p)] = Math.round(1023*y);
+    }
+    event.target.value=''; renderSettings(); markDirty();
+  });
+  for (const [id,key,other] of [['deadStart','DzBotCfg','DzTopCfg'],['deadEnd','DzTopCfg','DzBotCfg']]) {
+    $('#'+id).addEventListener('change', event => {
+      const settings=activeProfile.settings;
+      settings[curvePedal+key]=Math.max(0,Math.min(99-settings[curvePedal+other],Math.round(Number(event.target.value)||0)));
+      renderSettings(); markDirty();
+    });
+  }
   $('#linearityDone').addEventListener('click', () => $('#inputLayout').classList.remove('is-linearity'));
+  $('#undoCapture').onclick = () => {
+    const calibration = activeProfile.pedalCalibration[curvePedal];
+    if (!previousCaptures.has(calibration)) return;
+    Object.assign(calibration, previousCaptures.get(calibration));
+    previousCaptures.delete(calibration); renderSettings(); markDirty();
+  };
   $('#linearityReset').addEventListener('click', () => {
-    Object.assign(activeProfile.settings, clone(brakeCurveDefaults));
+    for (let p=10; p<=100 && curvePedal !== 'handbrake'; p+=10) activeProfile.settings[pointKey(curvePedal,p)] = Math.round(p*1023/100);
+    activeProfile.settings[curvePedal+'DzTopCfg'] = activeProfile.settings[curvePedal+'DzBotCfg'] = 0;
     renderSettings();
     markDirty();
   });

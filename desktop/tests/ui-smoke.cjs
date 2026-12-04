@@ -13,6 +13,9 @@ ipcMain.handle('device:send-profile', (_event, profile, options) => {
 ipcMain.handle('device:command', (_event, command) => { commands.push(command); return { type: 'ack', cmd: command }; });
 ipcMain.handle('device:connect', () => ({ connected: true }));
 ipcMain.handle('device:disconnect', () => ({}));
+ipcMain.handle('shortcut:get', () => '');
+ipcMain.handle('shortcut:capture', () => true);
+ipcMain.handle('device:diagnostics', () => ({uptime:75,overruns:1,received:128,rejected:2,created:3,playing:1,enabled:true,paused:false,bridgeEnabled:true,forcePercent:-12.5}));
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, frame: false, width: 1080, height: 620, webPreferences: {
     preload: path.join(root, 'desktop/preload.cjs'), contextIsolation: true, nodeIntegration: false,
@@ -81,10 +84,14 @@ app.whenReady().then(async () => {
       assert.equal(pedal.fill, '0%'); assert.equal(pedal.value, '0');
       assert.equal(pedal.disabled, 'true'); assert.equal(pedal.captureDisabled, true);
     }
+    for (let i=0;i<5;i++) {
+      win.webContents.send('device:message',{type:'state',raw:[258,400,900,700,128,768],steering:0,gear:0,armed:0,centered:1,overruns:0});
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
     const pedalPopup = await win.webContents.executeJavaScript(`(() => {
       const toast = document.querySelector('#toast'); toast.classList.remove('is-visible'); toast.textContent = '';
       document.querySelector('[data-capture-pedal="accel"][data-endpoint="min"]').click();
-      document.querySelector('[data-capture-pedal="accel"][data-endpoint="max"]').click();
+
       return toast.classList.contains('is-visible') || toast.textContent !== '';
     })()`);
     assert.equal(pedalPopup, false);
@@ -105,9 +112,9 @@ app.whenReady().then(async () => {
       }while(Date.now()<until);
       assert.fail('Leitura bruta do freio nao chegou: '+raw);
     };
-    await sendBrake(800);
+    for (let i=0;i<5;i++) await sendBrake(800);
     await win.webContents.executeJavaScript(`document.querySelector('[data-capture-pedal="brake"][data-endpoint="min"]').click()`);
-    await sendBrake(300);
+    for (let i=0;i<5;i++) await sendBrake(300);
     await win.webContents.executeJavaScript(`document.querySelector('[data-capture-pedal="brake"][data-endpoint="max"]').click();document.querySelector('#brakeLinearity').click();`);
     await win.webContents.executeJavaScript(`{
       const curve=[10,41,92,164,256,368,501,655,829,1023];
@@ -121,6 +128,23 @@ app.whenReady().then(async () => {
     await win.webContents.executeJavaScript(`document.querySelector('#brakeLinearity').click();new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
     assert.equal(await win.webContents.executeJavaScript(`getComputedStyle(document.querySelector('#linearityPanel')).display`),'grid');
     fs.writeFileSync(path.join(root,'firmware/build/brake-linearity-preview.png'),(await win.webContents.capturePage()).toPNG());
+    await win.webContents.executeJavaScript(`{
+      const byId = id => document.getElementById(id);
+      const change = (id,value) => { byId(id).value=value; byId(id).dispatchEvent(new Event('change',{bubbles:true})); };
+      change('curvePedal','accel'); change('curvePreset','progressive'); change('deadStart','10'); change('deadEnd','15');
+      byId('mapButtons').click();
+      const select=byId('advancedFields').querySelector('select'); select.value='5'; select.dispatchEvent(new Event('change'));
+      byId('advancedDone').click(); byId('fineForce').click();
+      const gain=byId('advancedFields').querySelector('[data-setting="gainTriangleCfg"]'); gain.value=45; gain.dispatchEvent(new Event('input',{bubbles:true}));
+      byId('advancedDone').click(); byId('saveProfile').click();
+      byId('connectButton').click(); byId('diagPanel').open=true;
+    }`);
+    await new Promise(resolve=>setTimeout(resolve,180));
+    const advanced=profiles.at(-1).settings;
+    assert.deepEqual([advanced.accelPoint50,advanced.brakeLin50Cfg,advanced.clutchPoint50],[256,256,512]);
+    assert.deepEqual([advanced.accelDzBotCfg,advanced.accelDzTopCfg,advanced.gainTriangleCfg],[10,15,45]);
+    assert.deepEqual(advanced.buttonMap.slice(0,5),[5,2,3,4,1]);
+    assert.match(await win.webContents.executeJavaScript("document.getElementById('diagReadout').textContent"), /128 recebidos · 2 rejeitados/);
     fs.writeFileSync(path.join(root, 'firmware/build/ui-smoke-result.json'), JSON.stringify({ passed: true, optionalPedals: 'disabled-zero / enabled-live / disabled-zero', state: before,brakePreview }, null, 2));
     console.log('Interface Electron: pedais opcionais desabilitados zerados; habilitados com leitura real; mascara enviada ao firmware correta. Calibracao, conexao e comandos aprovados.');
     app.exit(0);

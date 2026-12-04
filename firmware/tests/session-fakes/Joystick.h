@@ -17,7 +17,10 @@ public:
   Joystick_(uint8_t, uint8_t, uint8_t, uint8_t, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) {}
   int32_t x = 0; uint32_t buttons = 0; uint16_t sent = 0;
   void setXAxis(int32_t v) { x = v; }
-  void setYAxis(int32_t) {} void setZAxis(int32_t) {} void setRxAxis(int32_t) {}
+  uint16_t y = 0, z = 0, rx = 0;
+  void setYAxis(int32_t v) { y = v; }
+  void setZAxis(int32_t v) { z = v; }
+  void setRxAxis(int32_t v) { rx = v; }
   int32_t rz = 0, rudder = 0;
   void setRyAxis(int32_t) {}
   void setRzAxis(int32_t v) { rz = v; } void setRudder(int32_t v) { rudder = v; }

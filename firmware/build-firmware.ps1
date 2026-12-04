@@ -32,6 +32,7 @@ $release = Join-Path $firmwareRoot 'releases'
 # ProcessStartInfo evita que a passagem de argumentos do shell as remova.
 $compileArguments = @('compile','--fqbn','arduino:avr:leonardo',
   '--build-property','build.usb_product="Malth Pro"',
+  '--build-property','compiler.c.elf.extra_flags=-Wl,--relax -mcall-prologues','--build-property','compiler.cpp.extra_flags=-mcall-prologues',
   '--libraries',(Join-Path $firmwareRoot 'libraries'),'--config-file',$configPath,
   '--build-path',(Join-Path $firmwareRoot 'build/leonardo'),'--output-dir',$release,
   (Join-Path $firmwareRoot 'Leonardo/MalthProLeonardo'))
@@ -48,7 +49,8 @@ $compileInfo.CreateNoWindow = $true
 $compileProcess = [System.Diagnostics.Process]::Start($compileInfo)
 $compileProcess.WaitForExit()
 if ($compileProcess.ExitCode -ne 0) { throw 'A compilacao do Leonardo falhou.' }
-$target = Join-Path $release 'Malth Pro-v0.2.4.hex'
+$target = Join-Path $release 'Malth Pro-v0.2.5.hex'
 Copy-Item -LiteralPath (Join-Path $release 'MalthProLeonardo.ino.hex') -Destination $target -Force
 Get-FileHash -LiteralPath $target -Algorithm SHA256
 Write-Host "Firmware compilado: $target"
+

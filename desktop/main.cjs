@@ -167,6 +167,7 @@ ipcMain.handle('shortcut:trigger', () => { if(centerShortcut?.value?.type==='gam
 ipcMain.on('window:minimize', () => mainWindow?.minimize());
 ipcMain.on('window:close', () => mainWindow?.close());
 ipcMain.handle('device:connect', () => selectAndConnectDevice());
+ipcMain.handle('device:diagnostics', async () => deviceLink?.connected ? devicePort.readDiagnostics() : null);
 ipcMain.handle('device:send-profile', (_event, profile, options) => sendProfileToDevice(profile, options));
 ipcMain.handle('device:command', (_event, command) => {
   if (!['CENTER', 'ARM', 'DISARM'].includes(command)) throw new TypeError('Comando invÃ¡lido.');

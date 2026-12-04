@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { CPU, avrInstruction } = require('../tooling/emulator/package/dist/cjs/index.js');
+const { CPU, avrInstruction, AVREEPROM, EEPROMMemoryBackend } = require('../tooling/emulator/package/dist/cjs/index.js');
 const root = path.resolve(__dirname, '..');
 // Windows: toolchain local do Arduino CLI. Linux/macOS: avr-gcc 7.3 do sistema e o core de referencia.
 const localTools = path.join(root, 'tooling/data/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin');
@@ -39,6 +39,7 @@ const location = parseInt(symbols.match(/^([\da-f]+)\s+\w\s+testResult$/m)[1], 1
 const code = fs.readFileSync(output + '/test.bin');
 const program = new Uint16Array(16384); new Uint8Array(program.buffer).set(code);
 const cpu = new CPU(program, 2560);
+if (sessionOnly) new AVREEPROM(cpu, new EEPROMMemoryBackend(1024));
 for (let instructions = 0; instructions < (pwmOnly||commutationOnly||sessionOnly ? 400000000 : 20000000) && cpu.data[location] !== 0xa5; ++instructions) { avrInstruction(cpu); cpu.tick(); }
 if (cpu.data[location] !== 0xa5) throw new Error('O teste AVR nao concluiu.');
 const cases = cpu.data[location + 1], failures = cpu.data[location + 2];

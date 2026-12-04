@@ -500,3 +500,26 @@ input[type="text"]:focus, input[type="number"]:focus { border-color: var(--cyan)
 :root[data-theme="dark"] .wheel-illustration, :root[data-theme="dark"] #wheelImagePreview { filter: drop-shadow(0 12px 14px #000a); }
 :root[data-theme="dark"] .button:hover, :root[data-theme="dark"] .select-control:hover, :root[data-theme="dark"] .ffb-preset-row select:hover, :root[data-theme="dark"] .desktop-controls select:hover, :root[data-theme="dark"] .settings-select-row select:hover, :root[data-theme="dark"] #wheelImagePreset:hover { border-color: #6b747e; }
 :root[data-theme="dark"] .tabs { box-shadow: inset -1px 0 0 #ffffff08; }
+
+.pedal-editor-toolbar, #advancedFields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
+.pedal-editor-toolbar label, #advancedFields label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.pedal-editor-toolbar { font-size: 12px; }
+.pedal-editor-toolbar input { width: 45px; }
+#advancedFields { margin: 10px 0 14px; }
+#advancedFields input { min-width: 0; }
+#diagPanel summary { cursor: pointer; color: var(--accent-ink); }
+#diagReadout { white-space: pre-line; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.capture-info { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; color:var(--ash); font-size:11px; }
+.capture-info button { font:inherit; color:var(--accent-ink); background:none; border:0; cursor:pointer; }
+.capture-info button:disabled { opacity:.5; }
+.settings-page-field input[type="checkbox"] { grid-column:auto; width:16px; height:16px; margin:0; }
+.pedal-editor-toolbar select { width:100%; min-width:0; }
+.pedal-editor-toolbar { gap:5px; margin-bottom:8px; }
+.pedal-editor-toolbar label { display:grid; gap:2px; font-size:11px; }
+.pedal-editor-toolbar :is(select,input), #advancedFields select {
+  width:100%; min-width:0; padding:2px 4px; height:24px; border:1px solid var(--etch-strong);
+  border-radius:4px; color:var(--chalk); background:var(--raised); font:inherit;
+}
+#advancedFields label:has(input[type="range"]) { display:grid; grid-template-columns:1fr auto; }
+#advancedFields label:has(input[type="range"]) input { grid-row:2; grid-column:1 / -1; width:100%; }
+#linearityRows[hidden] { display: none; }

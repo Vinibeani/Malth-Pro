@@ -17,7 +17,7 @@ MCU=(-mmcu=atmega32u4 -DF_CPU=16000000L -DARDUINO=10607 -DARDUINO_AVR_LEONARDO -
 INC=(-I"$CORE/cores/arduino" -I"$CORE/variants/leonardo" -I"$ROOT/libraries/JoystickFFB/src"
      -I"$EEPROM_DIR" -I"$ROOT/Leonardo/MalthProLeonardo")
 CFLAGS=(-c -g -Os -w -std=gnu11 -ffunction-sections -fdata-sections -flto -fno-fat-lto-objects)
-CXXFLAGS=(-c -g -Os -w -std=gnu++11 -fpermissive -fno-exceptions -ffunction-sections -fdata-sections
+CXXFLAGS=(-mcall-prologues -c -g -Os -w -std=gnu++11 -fpermissive -fno-exceptions -ffunction-sections -fdata-sections
           -fno-threadsafe-statics -Wno-error=narrowing -flto)
 SFLAGS=(-c -g -x assembler-with-cpp -flto)
 
@@ -34,10 +34,11 @@ done
 avr-g++ "${CXXFLAGS[@]}" "${MCU[@]}" "${INC[@]}" "$OUT/sketch/MalthProLeonardo.ino.cpp" -o "$OUT/sketch/ino.o"
 avr-g++ "${CXXFLAGS[@]}" "${MCU[@]}" "${INC[@]}" "$ROOT/Leonardo/MalthProLeonardo/Controller.cpp" -o "$OUT/sketch/Controller.o"
 
-avr-gcc -w -Os -g -flto -fuse-linker-plugin -Wl,--gc-sections -mmcu=atmega32u4 -o "$OUT/MalthProLeonardo.elf" \
+avr-gcc -w -Os -g -flto -fuse-linker-plugin -mcall-prologues -Wl,--gc-sections,--relax -mmcu=atmega32u4 -o "$OUT/MalthProLeonardo.elf" \
   "$OUT"/sketch/*.o "$OUT"/lib/*.o "$OUT/core.a" -L"$OUT" -lm
 avr-objcopy -O ihex -R .eeprom "$OUT/MalthProLeonardo.elf" "$OUT/MalthProLeonardo.hex"
 mkdir -p "$ROOT/releases"
 cp "$OUT/MalthProLeonardo.hex" "$ROOT/releases/Malth Pro-v$VERSION.hex"
 avr-size -A "$OUT/MalthProLeonardo.elf" | awk '$1==".text"||$1==".data"||$1==".bss"{print}'
 sha256sum "$ROOT/releases/Malth Pro-v$VERSION.hex"
+

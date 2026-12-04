@@ -27,7 +27,7 @@ static const uint8_t REVERSE_PIN = 2, REVERSE_BIT = _BV(1);
 // Limite da primeira imagem de bancada. Aumentar somente depois de validar o sentido do motor.
 static const int8_t MOTOR_DIRECTION = 1;
 static const uint16_t CONTROL_US = 2000;
-static const uint8_t EEPROM_SCHEMA = 1;
+static const uint8_t EEPROM_SCHEMA = 2;
 
 Joystick_ wheel(JOYSTICK_DEFAULT_REPORT_ID, JOYSTICK_TYPE_JOYSTICK, 32, 0,
                true, true, true, true, true, true, true, false, false, false, false);
@@ -216,6 +216,8 @@ static int32_t calculateForce(int32_t position, int32_t halfRange, uint32_t now,
   previousPosition = position; previousVelocity = velocity;
   int32_t total = 0;
   bool gameEffect = false;
+  int32_t constantSum = 0;
+  static int32_t filteredConstant = 0;
   uint32_t lastOutput;
   for (uint8_t id = 1; id <= MAX_EFFECTS; ++id) {
     TEffectState e;
@@ -244,13 +246,22 @@ static int32_t calculateForce(int32_t position, int32_t halfRange, uint32_t now,
       metric = friction; gain = config.value[FRICTION_GAIN];
     } else if (e.effectType == USB_EFFECT_CONSTANT) {
       gain = (int32_t)config.value[CONSTANT_GAIN] * (50 + config.value[CONSTANT_SCALE]) / 100;
+    } else if (e.effectType == USB_EFFECT_SQUARE) {
+      gain = config.value[SQUARE_GAIN];
+    } else if (e.effectType == USB_EFFECT_TRIANGLE) {
+      gain = config.value[TRIANGLE_GAIN];
     } else if (e.effectType == USB_EFFECT_SINE) {
       gain = (int32_t)config.value[SINE_GAIN] * (50 + config.value[SINE_SCALE]) / 100;
     }
     int32_t value = gameMotorForce(e, effectValue(e, elapsed, metric));
     if (!passiveEffect(e.effectType)) value = staleEffectScale(value, silence);
-    total += value * (int32_t)e.gain / 255 * gain / 100;
+    value = value * (int32_t)e.gain / 255 * gain / 100;
+    if (e.effectType == USB_EFFECT_CONSTANT) constantSum += value;
+    else total += value;
   }
+  // Comando nulo, efeito encerrado ou vencido deve zerar a saída imediatamente.
+  filteredConstant = constantSum ? lowPass(filteredConstant, constantSum, config.value[CONSTANT_FILTER]) : 0;
+  total += filteredConstant;
   total = total * pid.deviceGain.gain / 255;
   if (!gameEffect) {
     if (config.value[DESKTOP_EFFECT] == 1) total -= clamp32(position, -halfRange, halfRange) * config.value[DESKTOP_FORCE] * 100L / halfRange;
@@ -307,12 +318,14 @@ static void reportInputs(int32_t position, int32_t halfRange) {
     pedals[i] = config.value[PEDAL_MASK] & (1 << i) ?
       pedalValue(raw[i], config.value[ACCEL_MIN + i * 2], config.value[ACCEL_MAX + i * 2]) : 0;
   }
+  pedals[0] = brakeValue(pedals[0], &config.value[ACCEL_CURVE]);
+  pedals[2] = brakeValue(pedals[2], &config.value[CLUTCH_CURVE]);
   pedals[1] = brakeValue(pedals[1], &config.value[BRAKE_10]);
   wheel.setYAxis(pedals[0]); wheel.setZAxis(pedals[1]);
   wheel.setRxAxis(pedals[2]); wheel.setRyAxis(pedals[3]);
   wheel.setRzAxis(raw[4]); wheel.setRudder(raw[5]);
   scanMatrix();
-  for (uint8_t i = 0; i < 16; ++i) wheel.setButton(i, (matrixButtons >> i) & 1);
+  for (uint8_t i = 0; i < 16; ++i) wheel.setButton(config.value[BUTTON_MAP + i], (matrixButtons >> i) & 1);
   // Botao da re: mesmo integrador da matriz (3 leituras a cada 2 ms), sem delay.
   if (!(REVERSE_PORT_IN & REVERSE_BIT)) { if (reverseDebounce < 3) ++reverseDebounce; }
   else if (reverseDebounce) --reverseDebounce;
@@ -345,31 +358,35 @@ static void ack(const char* command) {
   snprintf_P(reply, sizeof(reply), PSTR("{\"type\":\"ack\",\"cmd\":\"%s\"}\n"), command);
 }
 static void inhibit() { inhibited = true; motorOff(); }
-static uint16_t recordCrc(const Config& c, uint16_t gen) {
-  return crc16(crc16(configCrc(c), gen & 255), gen >> 8);
+static uint16_t recordCrc(const Config& c, uint16_t gen, uint16_t size = sizeof(Config)) {
+  return crc16(crc16(configCrc(c, size), gen & 255), gen >> 8);
 }
 static void loadSavedConfig() {
   defaultConfig(config);
   bool loaded = false;
-  for (uint8_t slot = 0; slot < 2; ++slot) {
-    uint16_t base = slot * RECORD_BYTES;
-    if (EEPROM.read(base + RECORD_BYTES - 1) != 0xa5 || EEPROM.read(base + RECORD_BYTES - 2) != EEPROM_SCHEMA) continue;
+  const uint16_t legacySize = 65 * sizeof(int16_t);
+  for (uint8_t slot = 0; slot < 4; ++slot) {
+    const bool legacy = slot < 2;
+    const uint16_t size = legacy ? legacySize : sizeof(Config);
+    uint16_t base = legacy ? slot * (legacySize + 6) : 2 * (legacySize + 6) + (slot - 2) * RECORD_BYTES;
+    if (EEPROM.read(base + size + 5) != 0xa5 || EEPROM.read(base + size + 4) != (legacy ? 1 : EEPROM_SCHEMA)) continue;
     uint16_t gen, crc;
-    EEPROM.get(base, staging);
-    EEPROM.get(base + sizeof(Config), gen); EEPROM.get(base + sizeof(Config) + 2, crc);
-    if (crc != recordCrc(staging, gen)) continue;
+    defaultConfig(staging);
+    eeprom_read_block(&staging, (const void*)base, size);
+    EEPROM.get(base + size, gen); EEPROM.get(base + size + 2, crc);
+    if (crc != recordCrc(staging, gen, size)) continue;
     // Preservar os demais ajustes de um perfil valido da versao anterior.
     if (staging.value[ANGLE] > 1080 && staging.value[ANGLE] <= 2160) staging.value[ANGLE] = 1080;
     if (validConfig(staging) &&
         (!loaded || (int16_t)(gen - generation) > 0)) {
-      config = staging; generation = gen; savedSlot = slot; loaded = true;
+      config = staging; generation = gen; savedSlot = slot & 1; loaded = true;
     }
   }
 }
 
 static void serviceSave() {
   if (!saving || !eeprom_is_ready()) return;
-  uint16_t base = saveSlot * RECORD_BYTES;
+  uint16_t base = 2 * (65 * sizeof(int16_t) + 6) + saveSlot * RECORD_BYTES;
   uint8_t value;
   uint16_t address;
   if (saveIndex == 0) { address = base + RECORD_BYTES - 1; value = 0; }
@@ -412,7 +429,7 @@ static void command(char* line) {
     if (!version || strcmp(version, "2")) { queueReply(F("{\"type\":\"error\",\"code\":\"PROTOCOL\"}\n")); return; }
     // Conectar o aplicativo nao interrompe o FFB de um jogo em andamento.
     hostSession = true; lastHostPing = millis();
-    queueReply(F("{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.4\",\"registers\":65,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n")); return;
+    queueReply(F("{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.5\",\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n")); return;
   }
   if (!hostSession) { queueReply(F("{\"type\":\"error\",\"code\":\"HELLO_REQUIRED\"}\n")); return; }
   lastHostPing = millis();
