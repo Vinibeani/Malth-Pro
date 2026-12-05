@@ -1,8 +1,8 @@
-# Firmware Malth Pro — Leonardo 0.2.5
+# Firmware Malth Pro — Leonardo 0.2.8
 
 Alvo: **Arduino Leonardo, ATmega32U4, 16 MHz / 5 V**. Este pacote tem codigo-fonte
 proprio e uma biblioteca USB aberta para comunicacao HID e Force Feedback.
-Use o aplicativo 1.5.7 para configurar o firmware 0.2.5. O Leonardo recupera o perfil válido da EEPROM anterior e aplica curvas, limites dos pedais e botões ao relatório HID entregue ao jogo. O FFB é independente do aplicativo desde a 0.2.0. [Notas da revisão](../docs/UPDATE_1.5.7.md).
+Use o aplicativo 1.5.7 ou posterior para configurar o firmware 0.2.8. O batente rígido atua ao alcançar o ângulo configurado e respeita a máxima do perfil. O Leonardo recupera o perfil válido da EEPROM anterior e aplica curvas, limites dos pedais e botões ao relatório HID entregue ao jogo. O FFB é independente do aplicativo desde a 0.2.0. [Notas da revisão](../docs/UPDATE_0.2.8.md).
 Esta imagem inclui telemetria dos 16 botoes da matriz e limite de 1080 graus;
 grave o novo HEX para utilizar as duas alteracoes tambem no Arduino.
 Na placa, o jogo controla o FFB pelo USB PID, sem depender do aplicativo.
@@ -10,7 +10,7 @@ A posicao ao iniciar o Arduino define o centro inicial; Centralizar o redefine.
 
 ## Arquivos para usar
 
-- `releases/Malth Pro-v0.2.5.hex`: imagem para carregar pelo bootloader
+- `releases/Malth Pro-v0.2.8.hex`: imagem para carregar pelo bootloader
   Caterina do Leonardo, sem incluir ou substituir o bootloader.
 - `Leonardo/MalthProLeonardo/`: codigo Arduino completo (`.ino`, `.cpp`, `.h`).
 - `libraries/JoystickFFB/`: biblioteca USB/HID com alteracoes locais e licenca.

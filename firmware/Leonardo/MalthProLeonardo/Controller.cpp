@@ -35,7 +35,7 @@ static Config config, staging;
 static volatile int32_t encoderCount = 0;
 static volatile uint8_t encoderState, loopMissed = 0;
 static int32_t encoderCenter = 0, previousPosition = 0;
-static int32_t velocity = 0, previousVelocity = 0, acceleration = 0, friction = 0;
+static int32_t velocity = 0, previousRawSpeed = 0, acceleration = 0, friction = 0;
 static uint16_t raw[6];
 static int16_t normalizedSteering = 0;
 static uint8_t gear = 0, sequentialLatch = 0;
@@ -88,7 +88,12 @@ static void fillDiagnostic(uint8_t* p) {
 }
 
 // Comunicacao limitada: nenhuma linha JSON do perfil inteiro e alocada no AVR.
-static char inputLine[80], tx[176], reply[128];
+static const char helloReply[] PROGMEM =
+  "{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.8\","
+  "\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n";
+// Reserve espaco para a resposta mais longa, incluindo a quebra de linha e o NUL.
+static char inputLine[80], tx[176], reply[sizeof(helloReply)];
+static_assert(sizeof(reply) <= sizeof(tx), "HELLO must fit in the HID transmission buffer");
 
 static const uint16_t RECORD_BYTES = sizeof(Config) + 6;
 static uint16_t generation = 0, saveIndex = 0;
@@ -210,10 +215,10 @@ static int32_t calculateForce(int32_t position, int32_t halfRange, uint32_t now,
   int32_t delta = position - previousPosition;
   int32_t speed = motionRate(delta, dt, 1000000);
   velocity = lowPass(velocity, speed, config.value[DAMPER_FILTER]);
-  acceleration = lowPass(acceleration, motionRate(velocity - previousVelocity,
+  acceleration = lowPass(acceleration, motionRate(speed - previousRawSpeed,
                          dt, 10000000), config.value[INERTIA_FILTER]);
   friction = lowPass(friction, delta > 0 ? 10000 : delta < 0 ? -10000 : 0, config.value[FRICTION_FILTER]);
-  previousPosition = position; previousVelocity = velocity;
+  previousPosition = position; previousRawSpeed = speed;
   int32_t total = 0;
   bool gameEffect = false;
   int32_t constantSum = 0;
@@ -429,7 +434,7 @@ static void command(char* line) {
     if (!version || strcmp(version, "2")) { queueReply(F("{\"type\":\"error\",\"code\":\"PROTOCOL\"}\n")); return; }
     // Conectar o aplicativo nao interrompe o FFB de um jogo em andamento.
     hostSession = true; lastHostPing = millis();
-    queueReply(F("{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.5\",\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n")); return;
+    memcpy_P(reply, helloReply, sizeof(helloReply)); return;
   }
   if (!hostSession) { queueReply(F("{\"type\":\"error\",\"code\":\"HELLO_REQUIRED\"}\n")); return; }
   lastHostPing = millis();
@@ -462,7 +467,7 @@ static void command(char* line) {
     }
     config = staging; transaction = false; configurePwm();
     if (resetCenter) centered = false;
-    previousPosition = readPosition(); previousVelocity = velocity = acceleration = friction = 0;
+    previousPosition = readPosition(); previousRawSpeed = velocity = acceleration = friction = 0;
     // 0.2.0: o aplicativo so recentraliza se o firmware perdeu o centro (CPR/INVERT).
     snprintf_P(reply, sizeof(reply), PSTR("{\"type\":\"ack\",\"cmd\":\"COMMIT\",\"centered\":%u}\n"), centered);
     return;
@@ -472,7 +477,7 @@ static void command(char* line) {
   }
   if (!strcmp(op, "CENTER") && !transaction) {
     motorOff(); ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { encoderCenter = encoderCount; }
-    previousPosition = previousVelocity = velocity = acceleration = friction = 0;
+    previousPosition = previousRawSpeed = velocity = acceleration = friction = 0;
     centered = true; ack(op); return;
   }
   if (!strcmp(op, "ARM") && !transaction && centered) {

@@ -18,20 +18,20 @@ inline int32_t steeringHalfRange(uint16_t cpr, uint16_t angle) {
 inline int32_t applySteeringStops(int32_t force, int32_t position, int32_t halfRange,
                                   uint16_t cpr, uint8_t hard, uint8_t soft) {
   int32_t absolute = position < 0 ? -position : position;
-  if (absolute <= halfRange || !cpr || halfRange < 1) return force;
+  if (absolute < halfRange || !cpr || halfRange < 1) return force;
   uint32_t excess = (uint32_t)clamp32(absolute - halfRange, 0, halfRange);
   uint32_t span = halfRange / 10;
   if (!span) span = 1;
   uint32_t softTravel = excess < span ? excess : span;
   uint32_t gentle = softTravel * soft * 100UL / span;
-  // No intervalo valido, o produto cabe em uint32_t, mas nao em int32_t.
-  uint32_t firm = excess * hard * 720UL / cpr;
+  // O batente rigido aplica o ganho escolhido ja na primeira contagem do limite.
+  uint32_t firm = hard * 100UL;
   uint32_t restoring = firm > gentle ? firm : gentle;
   if (restoring > 10000) restoring = 10000;
   if (!restoring) return force;
   int32_t signedForce = position > 0 ? -(int32_t)restoring : (int32_t)restoring;
   // Preservar um efeito restaurador maior; impedir que outro efeito empurre
-  // para fora. Ambos os batentes comecam somente alem do limite configurado.
+  // para fora. O suave continua proporcional ao excesso de curso.
   return position > 0 ? (force < signedForce ? force : signedForce)
                       : (force > signedForce ? force : signedForce);
 }
@@ -77,7 +77,8 @@ inline int16_t hGear(uint16_t x, uint16_t y, const int16_t* positions,
 }
 inline int32_t lowPass(int32_t previous, int32_t value, uint8_t amount) {
   // 0 = sem filtro; 100 = resposta de aproximadamente 42 ms a 500 Hz.
-  return amount == 0 ? value : previous + (value - previous) / (1 + amount / 5);
+  // Truncar o erro restante garante progresso até o alvo, inclusive no repouso.
+  return amount == 0 ? value : value + (previous - value) * amount / (5 + amount);
 }
 inline int32_t motionRate(int32_t delta, uint32_t dt, int32_t limit) {
   uint32_t factor=dt ? 1000000UL/dt : 0;

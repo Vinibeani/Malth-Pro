@@ -1,8 +1,10 @@
 # Estado do Malth Pro
 
-Atualizado em 04/12/2026.
+Atualizado em 05/12/2026.
 
 ## Versoes
+
+- O firmware 0.2.6 corrige a resposta de identificação HID truncada no 0.2.5. O aplicativo 1.5.8 aceita o HEX corrigido. O instalador 1.5.9 passa a incluir o 0.2.6. Última versão identificada na montagem pelo log de conexão em 05/12: 0.2.4. [Diagnóstico e validação](UPDATE_1.5.9.md).
 
 - A versão 1.5.8 corrige o editor de curvas dos pedais, reorganiza o painel do freio de mão e aproxima o ajuste fino do seletor de intensidade. Usa o firmware 0.2.5 da entrega anterior. [Notas da revisão](UPDATE_1.5.8.md).
 

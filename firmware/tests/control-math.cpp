@@ -61,19 +61,33 @@ int main() {
   check(hGear(853, 512, g27, 341, 682, 1023, 256, 768, 6) == 0);
   check(hGear(1023, 1023, g27, 341, 682, 1023, 256, 768, 6) == 6);
   check(lowPass(0, 1000, 0) == 1000 && lowPass(0, 1000, 100) < 1000);
+  int32_t lastStep = 10001;
+  bool distinct = true, settles = true;
+  for (uint8_t filter = 0; filter <= 100; ++filter) {
+    int32_t step = lowPass(0, 10000, filter);
+    distinct &= step < lastStep && lowPass(0, -10000, filter) == -step;
+    lastStep = step;
+    int32_t residual = 10000;
+    for (int i = 0; residual && i < 256; ++i) residual = lowPass(residual, 0, filter);
+    settles &= residual == 0;
+  }
+  check(distinct); check(settles);
   // Regressao: 900 graus = +/-450; 1080 = +/-540, sem antecipar 10%.
-  const uint16_t angles[] = {900, 1080};
+  const uint16_t angles[] = {799, 800, 900, 1080};
   const int8_t sides[] = {-1, 1};
   for (uint16_t angle : angles) {
     int32_t edge = steeringHalfRange(1600, angle);
-    check(edge == (angle == 900 ? 2000 : 2400));
+    check((edge - 1) * 720 < 1600L * angle && edge * 720 >= 1600L * angle);
     for (int8_t side : sides) {
-      const int32_t positions[] = {edge * 8 / 9, edge * 9 / 10, edge - 1, edge};
+      const int32_t positions[] = {edge * 8 / 9, edge * 9 / 10, edge - 1};
       for (int32_t pos : positions) {
         check(applySteeringStops(0, pos * side, edge, 1600, 100, 100) == 0);
         check(applySteeringStops(1234, pos * side, edge, 1600, 100, 100) == 1234);
       }
       int32_t near = applySteeringStops(0, (edge + 1) * side, edge, 1600, 50, 50);
+      check(applySteeringStops(0, edge * side, edge, 1600, 100, 100) == -side * 10000L);
+      check(applySteeringStops(side * 7000L, edge * side, edge, 1600, 30, 0) == -side * 3000L);
+      check(applySteeringStops(0, edge * side, edge, 1600, 0, 100) == 0);
       int32_t far = applySteeringStops(0, (edge + edge / 10) * side, edge, 1600, 50, 50);
       check(near * side < 0 && far * side <= near * side);
       check(applySteeringStops(10000 * side, (edge + 1) * side, edge, 1600, 50, 50) == near);

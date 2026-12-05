@@ -70,6 +70,26 @@ test('handshake, ACKs fragmentados, perfil atomico e gravacao confirmada', async
     assert.equal(result.persisted, true);
   } finally { link.close(); }
 });
+test('handshake aceita HELLO de 104 registradores em três relatórios HID', async () => {
+  const serial = new SerialDouble();
+  serial.write = (frame, callback) => {
+    assert.equal(frame, 'HELLO 2\n');
+    const hello = '{"type":"hello","device":"MalthPro","protocol":2,"firmware":"0.2.6","registers":104,"btsPwmDir":1,"ffbAuto":1,"g27":1,"sOff":1}\n';
+    assert.equal(hello.length, 128);
+    setImmediate(() => {
+      callback();
+      for (let offset = 0; offset < hello.length; offset += 62) {
+        serial.emit('data', Buffer.from(hello.slice(offset, offset + 62)));
+      }
+    });
+  };
+  const link = new DeviceLink(serial);
+  try {
+    assert.equal((await link.handshake()).firmware, '0.2.6');
+    assert.equal(link.registerCount, 104);
+    assert.equal(link.ffbAuto, true);
+  } finally { link.close(); }
+});
 test('comandos concorrentes sao enviados em ordem, sem misturar ACKs', async () => {
   const serial = new SerialDouble(), link = new DeviceLink(serial);
   try {

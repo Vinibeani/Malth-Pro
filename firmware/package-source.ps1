@@ -23,7 +23,8 @@ foreach ($name in @('Leonardo','libraries','tests','.gitignore','README.md','THI
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $firmwareStage -Recurse -Force
 }
 New-Item -ItemType Directory -Force (Join-Path $firmwareStage 'releases') | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'releases/Malth Pro-v0.2.5.hex') -Destination (Join-Path $firmwareStage 'releases') -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'releases/Malth Pro-v0.2.6.hex') -Destination (Join-Path $firmwareStage 'releases') -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'releases/Malth Pro-v0.2.8.hex') -Destination (Join-Path $firmwareStage 'releases') -Force
 # Fontes exatas do core tambem acompanham a distribuicao para consulta/religacao.
 $core = Join-Path $PSScriptRoot 'tooling/data/packages/arduino/hardware/avr/1.8.8'
 if (-not (Test-Path -LiteralPath $core -PathType Container)) {
@@ -39,7 +40,7 @@ New-Item -ItemType Directory -Force (Join-Path $coreStage 'variants') | Out-Null
 Copy-Item -LiteralPath (Join-Path $core 'variants/leonardo') -Destination (Join-Path $coreStage 'variants') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $core 'boards.txt'),(Join-Path $core 'platform.txt') -Destination $coreStage -Force
 # Empacotar caminhos relativos, incluindo os arquivos .gitignore.
-$zipPath = Join-Path $repoRoot "dist/packages/MalthPro-CodigoFonte-$appVersion-GitHub.zip"
+$zipPath = Join-Path $repoRoot "dist/packages/MalthPro-CodigoFonte-$appVersion-FW0.2.8-GitHub.zip"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipStream = [IO.File]::Open($zipPath, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)

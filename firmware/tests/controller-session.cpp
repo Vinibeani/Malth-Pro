@@ -32,6 +32,29 @@ static void report(const uint8_t* d, uint8_t n) { uint8_t b[24]; memcpy(b, d, n)
 static void wheelAt(int32_t p) { ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { encoderCount = encoderCenter + p; } }
 static bool host(const char* text) { char b[80]; strcpy(b, text); reply[0] = 0; command(b); return strstr(reply, "error") == nullptr; }
 
+// Exercise SET/GET_FEATURE and verify the newline required by the desktop parser.
+static bool helloOverFeatureReports() {
+  static const char expected[] PROGMEM =
+    "{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.8\","
+    "\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n";
+  auto& channel = DynamicHID().controlChannel;
+  uint8_t packet[HidControlChannel::REPORT_SIZE] = {HidControlChannel::REPORT_ID, 8};
+  memcpy(packet+2, "HELLO 2\n", 8);
+  channel.clear();
+  reply[0] = 0;
+  if (!channel.accept(packet, sizeof(packet))) return false;
+  serviceHost();
+  uint8_t offset = 0;
+  while (channel.pending()) {
+    channel.report(packet);
+    if (packet[0] != HidControlChannel::REPORT_ID || !packet[1] ||
+        (unsigned)offset + packet[1] >= sizeof(expected)) return false;
+    for (uint8_t i = 0; i < packet[1]; ++i)
+      if (packet[i+2] != pgm_read_byte(expected + offset++)) return false;
+  }
+  return offset == sizeof(expected)-1;
+}
+
 static const uint8_t RESET[] = {12, 4}, DISABLE[] = {12, 2}, ENABLE[] = {12, 1};
 static const uint8_t ETS_SET[] = {1, 1, 1, 255, 127, 0, 0, 0, 0, 255, 0, 4, 63, 0, 0, 0, 0, 0, 0, 0};
 static const uint8_t ETS_FORCE[] = {5, 1, 82, 3}; // +850, valor real lido no ETS2
@@ -48,6 +71,22 @@ int main() {
   wheelAt(-3500); run(10); check(force() > 0 && motorOn());
   wheelAt(0); run(10); check(force() == 0 && !motorOn());
 
+  // Sem mola ou jogo: o mesmo limite aciona o canal restaurador nos dois lados.
+  config.value[CPR] = 1600; config.value[ANGLE] = 900;
+  config.value[HARDLOCK] = 100; config.value[MIN_FORCE] = 5;
+  const uint8_t limits[] = {0, 30, 50, 100};
+  for (uint8_t limit : limits) {
+    config.value[MAX_FORCE] = limit;
+    uint16_t expected = motorCompare(ICR1, limit * 100U);
+    for (int8_t side = -1; side <= 1; side += 2) {
+      wheelAt(side * 2000); run(10);
+      check(force() == -side * 10000L && motorOn() == (limit != 0));
+      check(OCR1A == (side > 0 ? expected : 0) && OCR1B == (side < 0 ? expected : 0));
+      wheelAt(side * 1999); run(10); check(force() == 0 && !motorOn());
+    }
+  }
+  defaultConfig(config); wheelAt(0); run(10);
+
   // C: jogo inicia o FFB sem aplicativo: Reset, cria constante, Set, forca, Start.
   report(RESET, 2);
   USB_FFBReport_CreateNewEffect_Feature_Data_t create = {5, USB_EFFECT_CONSTANT, 0};
@@ -61,7 +100,7 @@ int main() {
   check(calculateForce(0,3001,millis()-1,2000)==gameForce);
 
   // D: o aplicativo abre no meio da corrida: HELLO nao interrompe e anuncia ffbAuto.
-  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.5\"") && strstr(reply, "\"g27\":1"));
+  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.8\"") && strstr(reply, "\"g27\":1"));
   run(5); check(motorOn() && force() == gameForce);
 
   // E: aplicativo fechado/travado (sem PING por 5 s); o jogo continua enviando: FFB continua.
@@ -211,7 +250,7 @@ int main() {
     h.value[SHIFTER_MODE] = mode;
     check(send(h)); run(10); check(gear != 0 || mode == 0);
   }
-  check(host("HELLO 2") && strstr(reply, "\"sOff\":1") && strlen(reply) < sizeof(reply));
+  check(helloOverFeatureReports());
   defaultConfig(h);
   h.value[PEDAL_MASK] = 7;
   for (uint8_t i = 0; i < 5; ++i) {
@@ -262,6 +301,28 @@ int main() {
     check(full != 0 && calculateForce(0,3001,millis(),2000) == full / 2);
     config.value[reg] = 0;
     check(calculateForce(0,3001,millis(),2000) == 0);
+  }
+  // Local effects are selected by the profile and do not require PID reports from a game.
+  report(RESET,2);
+  defaultConfig(h);
+  h.value[DESKTOP_FORCE] = 100;
+  h.value[MIN_FORCE] = 5;
+  for (uint8_t local = 1; local <= 3; ++local) {
+    h.value[DESKTOP_EFFECT] = local;
+    wheelAt(0);
+    check(send(h) && host("CENTER"));
+    run(10); check(force() == 0 && !motorOn());
+    wheelAt(500); run(4); check(force() < 0 && motorOn());
+    wheelAt(-500); run(4); check(force() > 0 && motorOn());
+    if (local != 1) { run(400); check(force() == 0 && !motorOn()); }
+  }
+  int32_t firstAcceleration = 0;
+  for (uint8_t pass = 0; pass < 2; ++pass) {
+    config.value[DAMPER_FILTER] = pass ? 100 : 0;
+    wheelAt(0); check(host("CENTER")); run(10);
+    wheelAt(1); run(2);
+    if (!pass) firstAcceleration = acceleration;
+    check(firstAcceleration > 0 && acceleration == firstAcceleration);
   }
   testResult[1] = cases; testResult[2] = failures; testResult[0] = 0xa5; for (;;) {}
 }
