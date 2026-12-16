@@ -1,8 +1,12 @@
 # Estado do Malth Pro
 
-Atualizado em 05/12/2026.
+Atualizado em 15/12/2026.
 
-## Versoes
+## Versão atual
+
+Aplicativo 1.5.10 e firmware 0.2.9. A força constante agora passa sem filtro. Os efeitos principais têm um ganho cada. O aplicativo confere a configuração ativa no Leonardo pelo CRC dos 104 registradores. [Notas de atualização](UPDATE_1.5.10.md).
+
+## Histórico de versões
 
 - O firmware 0.2.6 corrige a resposta de identificação HID truncada no 0.2.5. O aplicativo 1.5.8 aceita o HEX corrigido. O instalador 1.5.9 passa a incluir o 0.2.6. Última versão identificada na montagem pelo log de conexão em 05/12: 0.2.4. [Diagnóstico e validação](UPDATE_1.5.9.md).
 

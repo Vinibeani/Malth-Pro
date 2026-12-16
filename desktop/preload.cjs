@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('malthDesktop', Object.freeze({
   triggerCenterShortcut: () => ipcRenderer.invoke('shortcut:trigger'),
   connectArduino: () => ipcRenderer.invoke('device:connect'),
   readDiagnostics: () => ipcRenderer.invoke('device:diagnostics'),
+  checkProfile: profile => ipcRenderer.invoke('device:check-profile', profile),
   sendProfile: (profile, options) => ipcRenderer.invoke('device:send-profile', profile, options),
   deviceCommand: (command) => ipcRenderer.invoke('device:command', command),
   onDeviceState: (callback) => {

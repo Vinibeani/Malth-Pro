@@ -129,3 +129,27 @@ test('erro antes de terminar abertura também libera a porta que abre tardiament
   assert.equal(link.closed, true); assert.equal(serial.isOpen, false);
   assert.deepEqual(serial.frames, []);
 });
+
+test('CHECK confere o perfil e impede SAVE se o CRC do Leonardo divergir', async () => {
+  const {profileCrc} = require('../device-protocol.cjs');
+  const profile = interfaceProfile();
+  const link = new DeviceLink(new SerialDouble());
+  link.canCheck = true;
+  link.registerCount = REGISTER_COUNT;
+  link.btsPwmDir = link.shifterOff = true;
+  let crc = profileCrc(encodeProfile(profile));
+  const commands = [];
+  link.exchange = async frame => {
+    commands.push(frame);
+    return { type:'ack', cmd:frame.split(' ')[0], crc };
+  };
+  assert.equal(await link.checkProfile(profile), true);
+  assert.deepEqual(commands, ['CHECK']);
+  await link.sendProfile(profile, true);
+  assert.deepEqual(commands.slice(-3), ['COMMIT', 'CHECK', 'SAVE']);
+  crc ^= 1;
+  commands.length = 0;
+  assert.equal(await link.checkProfile(profile), false);
+  await assert.rejects(link.sendProfile(profile, true), /diverge/);
+  assert(!commands.includes('SAVE'));
+});

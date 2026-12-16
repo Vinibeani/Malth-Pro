@@ -24,6 +24,13 @@ enum Register : uint8_t {
 };
 struct Config { int16_t value[REGISTER_COUNT]; };
 
+// Keep the 104-register EEPROM and USB layout. These six legacy slots
+// carry only neutral values, even if a pre-0.2.9 profile set a filter.
+inline void directEffects(Config& c) {
+  c.value[CONSTANT_SCALE] = c.value[SPRING_SCALE] = c.value[SINE_SCALE] = 50;
+  c.value[SQUARE_GAIN] = c.value[TRIANGLE_GAIN] = 100;
+  c.value[CONSTANT_FILTER] = 0;
+}
 inline void defaultConfig(Config& c) {
   memset(&c, 0, sizeof(c));
   c.value[CPR] = 4000; c.value[ANGLE] = 540; c.value[PWM_HZ] = 16000;
@@ -33,7 +40,7 @@ inline void defaultConfig(Config& c) {
   for (uint8_t i = 0; i < 10; ++i) {
     c.value[ACCEL_CURVE + i] = c.value[CLUTCH_CURVE + i] = c.value[BRAKE_10 + i];
   }
-  c.value[SQUARE_GAIN] = c.value[TRIANGLE_GAIN] = 100;
+  directEffects(c);
   for (uint8_t i = 0; i < 16; ++i) c.value[BUTTON_MAP + i] = i;
   c.value[SHIFTER_MODE] = 1;
   c.value[Y_LOW] = c.value[X_LOW] = 256; c.value[Y_HIGH] = c.value[X_HIGH] = 768;
@@ -44,11 +51,9 @@ inline void defaultConfig(Config& c) {
   }
   c.value[HARDLOCK] = c.value[SOFTLOCK] = 50;
   c.value[MIN_FORCE] = 0; c.value[MAX_FORCE] = 100;
-  c.value[CONSTANT_GAIN] = 70; c.value[FRICTION_GAIN] = 100;
-  c.value[SPRING_GAIN] = c.value[SINE_GAIN] = c.value[DAMPER_GAIN] = c.value[INERTIA_GAIN] = 50;
+  c.value[CONSTANT_GAIN] = 100; c.value[FRICTION_GAIN] = 100;
+  c.value[SPRING_GAIN] = c.value[SINE_GAIN] = c.value[DAMPER_GAIN] = c.value[INERTIA_GAIN] = 100;
   c.value[DAMPER_FILTER] = c.value[FRICTION_FILTER] = c.value[INERTIA_FILTER] = 20;
-  c.value[CONSTANT_SCALE] = c.value[SPRING_SCALE] = c.value[SINE_SCALE] = 50;
-  // Escala 50 = Default (1x), 0 = 0,5x, 100 = 1,5x.
 }
 inline bool validConfig(const Config& c) {
   if (c.value[CPR] < 4 || c.value[CPR] > 32000 || c.value[ANGLE] < 30 || c.value[ANGLE] > 1080 ||

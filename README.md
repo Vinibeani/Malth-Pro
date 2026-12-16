@@ -3,7 +3,7 @@
 Aplicativo para Windows e firmware para Arduino Leonardo, desenvolvidos para
 configurar um volante com Force Feedback, pedais e câmbio.
 
-**Aplicativo Windows 1.5.9 · Firmware Leonardo 0.2.8.** O instalador 1.5.9 inclui o firmware 0.2.8. O HEX 0.2.8 também funciona com o aplicativo 1.5.8. Escolha o tema claro ou escuro
+**Aplicativo Windows 1.5.10 · Firmware Leonardo 0.2.9.** O instalador inclui o HEX para gravação separada. A força constante passa direto, sem filtro de suavização. O aplicativo confere o perfil ativo ao conectar. Escolha o tema claro ou escuro
 logo abaixo de **Intensidade**, em **Configurações → Aparência**. O jogo controla o Force Feedback diretamente,
 mesmo com o aplicativo fechado. A placa carrega o perfil salvo ao iniciar.
 
@@ -19,7 +19,7 @@ As quatro abas da versão 1.5.8, com leituras simuladas do volante. Clique em um
 | --- | --- |
 | [![Marcha engatada e posição da alavanca no gráfico X/Y](docs/images/malth-pro-1.5.8-cambio.png)](docs/images/malth-pro-1.5.8-cambio.png) | [![Encoder, ponte H, aparência e imagem do volante](docs/images/malth-pro-1.5.8-configuracoes.png)](docs/images/malth-pro-1.5.8-configuracoes.png) |
 
-[Filtros de FFB (0.2.8)](docs/UPDATE_0.2.8.md) · [Batente rígido (0.2.7)](docs/UPDATE_0.2.7.md) · [Correção da conexão USB (1.5.9 / 0.2.6)](docs/UPDATE_1.5.9.md) ·
+[Resposta direta e conferência do perfil (1.5.10)](docs/UPDATE_1.5.10.md) · [Filtros de FFB (0.2.8)](docs/UPDATE_0.2.8.md) · [Batente rígido (0.2.7)](docs/UPDATE_0.2.7.md) · [Correção da conexão USB (1.5.9 / 0.2.6)](docs/UPDATE_1.5.9.md) ·
 [Notas da versão 1.5.8](docs/UPDATE_1.5.8.md) ·
 [Notas da versão 1.5.7](docs/UPDATE_1.5.7.md) ·
 [Notas da versão 1.5.6](docs/UPDATE_1.5.6.md) ·
@@ -41,7 +41,7 @@ Inclui as correções de FFB da revisão r1, agora identificadas como aplicativo
 - Leitura do volante pelo encoder e ajuste de ângulo de 30° a 1080°.
 - Calibração de mínimo e máximo dos quatro pedais.
 - Curvas independentes de dez pontos para acelerador, freio e embreagem. Cada pedal e o freio de mão têm zonas mortas no início e no fim do curso.
-- Inversão do eixo do volante, ganhos de onda quadrada e triangular, filtro da força constante e diagnóstico USB pelo ícone do volante.
+- Inversão do eixo do volante, ganhos individuais dos efeitos, força constante sem filtro e diagnóstico USB pelo ícone do volante.
 - Câmbio H-Shifter, G27/G29 (ré na posição da 6ª com botão) ou sequencial, com visualização ao vivo.
 - Matriz de 16 botões pelo seletor do câmbio, com indicação dos pressionamentos e remapeamento dos números enviados ao jogo.
 - Configuração dos efeitos de Force Feedback e mola para jogos sem FFB.
@@ -108,7 +108,7 @@ Na primeira execução, o script precisa de internet para baixar o Arduino CLI e
 as ferramentas de compilação. O arquivo gerado será:
 
 ```text
-firmware/releases/Malth Pro-v0.2.8.hex
+firmware/releases/Malth Pro-v0.2.9.hex
 ```
 
 ### 2. Identificar a porta do Leonardo
@@ -128,7 +128,7 @@ O script solicita a entrada no bootloader Caterina e faz a gravação pelo USB.
 A porta pode mudar temporariamente durante esse processo.
 
 Se utilizar outro gravador, selecione **Arduino Leonardo** e o arquivo
-`Malth Pro-v0.2.8.hex`. **Use a imagem sem bootloader na gravação USB.**
+`Malth Pro-v0.2.9.hex`. **Use a imagem sem bootloader na gravação USB.**
 
 Se a gravação falhar, confira a porta COM e se algum programa ainda está usando
 o Arduino. Mais detalhes: [firmware/README.md](firmware/README.md).

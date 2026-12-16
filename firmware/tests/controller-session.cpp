@@ -35,8 +35,8 @@ static bool host(const char* text) { char b[80]; strcpy(b, text); reply[0] = 0; 
 // Exercise SET/GET_FEATURE and verify the newline required by the desktop parser.
 static bool helloOverFeatureReports() {
   static const char expected[] PROGMEM =
-    "{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.8\","
-    "\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n";
+    "{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.9\","
+    "\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1,\"check\":1}\n";
   auto& channel = DynamicHID().controlChannel;
   uint8_t packet[HidControlChannel::REPORT_SIZE] = {HidControlChannel::REPORT_ID, 8};
   memcpy(packet+2, "HELLO 2\n", 8);
@@ -94,13 +94,13 @@ int main() {
   report(ETS_SET, sizeof(ETS_SET)); report(ETS_FORCE, sizeof(ETS_FORCE)); report(ETS_START, sizeof(ETS_START));
   run(10);
   int32_t gameForce = force();
-  check(gameForce < -500 && gameForce > -700 && motorOn()); // 850 * ganho constante 70% ~ -594
+  check(gameForce <= -845 && gameForce >= -850 && motorOn()); // 850 * ganho constante 100% ~ -849
 
   // A stale caller clock must not expire a newly published effect.
   check(calculateForce(0,3001,millis()-1,2000)==gameForce);
 
   // D: o aplicativo abre no meio da corrida: HELLO nao interrompe e anuncia ffbAuto.
-  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.8\"") && strstr(reply, "\"g27\":1"));
+  check(host("HELLO 2") && strstr(reply, "\"ffbAuto\":1") && strstr(reply, "\"firmware\":\"0.2.9\"") && strstr(reply, "\"g27\":1"));
   run(5); check(motorOn() && force() == gameForce);
 
   // E: aplicativo fechado/travado (sem PING por 5 s); o jogo continua enviando: FFB continua.
@@ -277,30 +277,37 @@ int main() {
   eeprom_update_byte((uint8_t*)(legacyBytes+5), 0xa5);
   loadSavedConfig();
   check(generation == 42 && config.value[INVERT] && config.value[BUTTON_MAP] == 0 && config.value[CLUTCH_CURVE] == 102);
+  h.value[CONSTANT_FILTER] = 100; h.value[CONSTANT_SCALE] = 0;
+  h.value[SQUARE_GAIN] = 40; h.value[TRIANGLE_GAIN] = 5;
   check(send(h) && host("SAVE"));
   while (saving) serviceSave();
   loadSavedConfig();
   check(generation == 43 && config.value[CLUTCH_CURVE] == 128 && config.value[BUTTON_MAP] == 1);
   wheelAt(0); report(RESET,2); testHid.pidReportHandler.CreateNewEffect(&create);
   report(ETS_SET,sizeof(ETS_SET)); report(ETS_FORCE,sizeof(ETS_FORCE)); report(ETS_START,sizeof(ETS_START));
-  config.value[CONSTANT_FILTER] = 100;
-  int32_t first = calculateForce(0,3001,millis(),2000);
-  check(first < 0 && first > gameForce);
-  config.value[CONSTANT_FILTER] = 0;
+  check(config.value[CONSTANT_FILTER] == 0 && config.value[CONSTANT_SCALE] == 50 &&
+        config.value[SQUARE_GAIN] == 100 && config.value[TRIANGLE_GAIN] == 100);
+  check(host("CHECK") && strstr(reply,"\"crc\":") && atoi(strstr(reply,"\"crc\":")+6) == (int)configCrc(config));
   check(calculateForce(0,3001,millis(),2000) == gameForce);
-  config.value[CONSTANT_FILTER] = 100;
-  const uint8_t zero[] = {5,1,0,0};
-  report(zero, sizeof(zero)); check(calculateForce(0,3001,millis(),2000) == 0);
+  // Short 120 Hz updates, including reversal, return to zero and low ripple.
+  const int16_t road[] = {850, 870, 830, -850, 0, 5630, -2100, 0};
+  for (int16_t sample : road) {
+    const uint8_t packet[] = {5,1,(uint8_t)sample,(uint8_t)(sample >> 8)};
+    report(packet,sizeof(packet));
+    int32_t f = calculateForce(0,3001,millis(),2000);
+    check(labs(f + sample) <= (labs(sample)/200+1));
+    run(8); check(force() == f);
+  }
+  report(ETS_FORCE,sizeof(ETS_FORCE));
+  config.value[CONSTANT_GAIN] = 50;
+  check(calculateForce(0,3001,millis(),2000) == gameForce / 2);
+  config.value[CONSTANT_GAIN] = 0;
+  check(calculateForce(0,3001,millis(),2000) == 0);
   auto& effect = testHid.pidReportHandler.g_EffectStates[1];
   effect.magnitude = 1000; effect.period = 1000;
   for (uint8_t wave = 0; wave < 2; ++wave) {
     effect.effectType = wave ? USB_EFFECT_TRIANGLE : USB_EFFECT_SQUARE;
-    const uint8_t reg = wave ? TRIANGLE_GAIN : SQUARE_GAIN;
-    int32_t full = calculateForce(0,3001,millis(),2000);
-    config.value[reg] = 50;
-    check(full != 0 && calculateForce(0,3001,millis(),2000) == full / 2);
-    config.value[reg] = 0;
-    check(calculateForce(0,3001,millis(),2000) == 0);
+    check(calculateForce(0,3001,millis(),2000) != 0);
   }
   // Local effects are selected by the profile and do not require PID reports from a game.
   report(RESET,2);

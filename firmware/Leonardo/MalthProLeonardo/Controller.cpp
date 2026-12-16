@@ -89,8 +89,8 @@ static void fillDiagnostic(uint8_t* p) {
 
 // Comunicacao limitada: nenhuma linha JSON do perfil inteiro e alocada no AVR.
 static const char helloReply[] PROGMEM =
-  "{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.8\","
-  "\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1}\n";
+  "{\"type\":\"hello\",\"device\":\"MalthPro\",\"protocol\":2,\"firmware\":\"0.2.9\","
+  "\"registers\":104,\"btsPwmDir\":1,\"ffbAuto\":1,\"g27\":1,\"sOff\":1,\"check\":1}\n";
 // Reserve espaco para a resposta mais longa, incluindo a quebra de linha e o NUL.
 static char inputLine[80], tx[176], reply[sizeof(helloReply)];
 static_assert(sizeof(reply) <= sizeof(tx), "HELLO must fit in the HID transmission buffer");
@@ -221,8 +221,6 @@ static int32_t calculateForce(int32_t position, int32_t halfRange, uint32_t now,
   previousPosition = position; previousRawSpeed = speed;
   int32_t total = 0;
   bool gameEffect = false;
-  int32_t constantSum = 0;
-  static int32_t filteredConstant = 0;
   uint32_t lastOutput;
   for (uint8_t id = 1; id <= MAX_EFFECTS; ++id) {
     TEffectState e;
@@ -240,7 +238,7 @@ static int32_t calculateForce(int32_t position, int32_t halfRange, uint32_t now,
     uint16_t gain = 100;
     if (e.effectType == USB_EFFECT_SPRING) {
       metric = clamp32(position, -halfRange, halfRange) * 10000L / halfRange;
-      gain = (int32_t)config.value[SPRING_GAIN] * (50 + config.value[SPRING_SCALE]) / 100;
+      gain = config.value[SPRING_GAIN];
     } else if (e.effectType == USB_EFFECT_DAMPER) {
       metric = clamp32(velocity, -config.value[CPR] * 2L, config.value[CPR] * 2L) * 5000L / config.value[CPR];
       gain = config.value[DAMPER_GAIN];
@@ -250,23 +248,17 @@ static int32_t calculateForce(int32_t position, int32_t halfRange, uint32_t now,
     } else if (e.effectType == USB_EFFECT_FRICTION) {
       metric = friction; gain = config.value[FRICTION_GAIN];
     } else if (e.effectType == USB_EFFECT_CONSTANT) {
-      gain = (int32_t)config.value[CONSTANT_GAIN] * (50 + config.value[CONSTANT_SCALE]) / 100;
-    } else if (e.effectType == USB_EFFECT_SQUARE) {
-      gain = config.value[SQUARE_GAIN];
-    } else if (e.effectType == USB_EFFECT_TRIANGLE) {
-      gain = config.value[TRIANGLE_GAIN];
+      gain = config.value[CONSTANT_GAIN];
     } else if (e.effectType == USB_EFFECT_SINE) {
-      gain = (int32_t)config.value[SINE_GAIN] * (50 + config.value[SINE_SCALE]) / 100;
+      gain = config.value[SINE_GAIN];
     }
     int32_t value = gameMotorForce(e, effectValue(e, elapsed, metric));
     if (!passiveEffect(e.effectType)) value = staleEffectScale(value, silence);
     value = value * (int32_t)e.gain / 255 * gain / 100;
-    if (e.effectType == USB_EFFECT_CONSTANT) constantSum += value;
-    else total += value;
+    // The game already mixes road detail into constant force. No second
+    // scale, smoothing or history on this path, including sign changes.
+    total += value;
   }
-  // Comando nulo, efeito encerrado ou vencido deve zerar a saída imediatamente.
-  filteredConstant = constantSum ? lowPass(filteredConstant, constantSum, config.value[CONSTANT_FILTER]) : 0;
-  total += filteredConstant;
   total = total * pid.deviceGain.gain / 255;
   if (!gameEffect) {
     if (config.value[DESKTOP_EFFECT] == 1) total -= clamp32(position, -halfRange, halfRange) * config.value[DESKTOP_FORCE] * 100L / halfRange;
@@ -387,6 +379,7 @@ static void loadSavedConfig() {
       config = staging; generation = gen; savedSlot = slot & 1; loaded = true;
     }
   }
+  directEffects(config);
 }
 
 static void serviceSave() {
@@ -438,6 +431,10 @@ static void command(char* line) {
   }
   if (!hostSession) { queueReply(F("{\"type\":\"error\",\"code\":\"HELLO_REQUIRED\"}\n")); return; }
   lastHostPing = millis();
+  if (!strcmp(op, "CHECK")) {
+    snprintf_P(reply, sizeof(reply), PSTR("{\"type\":\"ack\",\"cmd\":\"CHECK\",\"crc\":%u}\n"), configCrc(config));
+    return;
+  }
   if (!strcmp(op, "PING")) { lastHostPing = millis(); ack(op); return; }
   if (!strcmp(op, "DISARM")) { inhibit(); ack(op); return; }
   if (saving) { queueReply(F("{\"type\":\"error\",\"code\":\"SAVING\"}\n")); return; }
@@ -465,6 +462,7 @@ static void command(char* line) {
     if (config.value[SHIFTER_MODE] != 2 || staging.value[SHIFTER_MODE] != 2) {
       gear = sequentialLatch = sharedGateSamples = reverseGrace = 0;
     }
+    directEffects(staging);
     config = staging; transaction = false; configurePwm();
     if (resetCenter) centered = false;
     previousPosition = readPosition(); previousRawSpeed = velocity = acceleration = friction = 0;

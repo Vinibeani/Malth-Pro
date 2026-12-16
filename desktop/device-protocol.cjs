@@ -63,17 +63,16 @@ function encodeProfile(profile, registerCount = REGISTER_COUNT) {
   for (const [key, fallback, label] of [
     ['hardLockCfg', 50, 'Batente rígido'], ['softLockCfg', 50, 'Batente suave'],
     ['minforceCfg', 0, 'Força mínima'], ['maxForceCfg', 100, 'Força máxima'],
-    ['gainConstantCfg', 70, 'Força constante'], ['gainSpringCfg', 50, 'Força de mola'], ['gainSineCfg', 50, 'Força senoidal'],
-    ['gainDamperCfg', 50, 'Amortecimento'], ['gainFrictionCfg', 100, 'Força de atrito'], ['gainInertiaCfg', 50, 'Força de inércia'],
+    ['gainConstantCfg', 100, 'Força constante'], ['gainSpringCfg', 100, 'Força de mola'], ['gainSineCfg', 100, 'Força senoidal'],
+    ['gainDamperCfg', 100, 'Amortecimento'], ['gainFrictionCfg', 100, 'Força de atrito'], ['gainInertiaCfg', 100, 'Força de inércia'],
     ['damperFilterCfg', 20, 'Filtro de amortecimento'], ['frictionFilterCfg', 20, 'Filtro de atrito'], ['inertiaFilterCfg', 20, 'Filtro de inércia'],
   ]) regs.push(number(s[key], fallback, 0, 100, label));
   if (regs[49] > regs[50]) throw new RangeError('Força mínima precisa ser menor ou igual à força máxima.');
   const effect = ['Off', 'Spring', 'Damper', 'Friction'].indexOf(s.effectTypeCfg ?? 'Off');
   if (effect < 0) throw new RangeError('Efeito fora do jogo inválido.');
   regs.push(effect, number(s.desktopEffectForceCfg, 0, 0, 100, 'Força fora do jogo'));
-  for (const key of ['constantScaleCfg', 'springScaleCfg', 'sineScaleCfg']) {
-    regs.push(number(s[key], 50, 0, 100, 'Escala da força'));
-  }
+  // Preserve old register offsets. No secondary scales on 0.2.9.
+  regs.push(50, 50, 50);
   const extra = [];
   const neutral = [];
   for (const pedal of ['accel', 'clutch']) {
@@ -84,9 +83,9 @@ function encodeProfile(profile, registerCount = REGISTER_COUNT) {
       extra.push(last); neutral.push(linear);
     }
   }
-  for (const [key, value] of [['gainSquareCfg',100], ['gainTriangleCfg',100], ['constantFilterCfg',0]]) {
-    extra.push(number(s[key], value, 0, 100, key)); neutral.push(value);
-  }
+  // Square and triangle at unity, constant force unfiltered.
+  extra.push(100, 100, 0);
+  neutral.push(100, 100, 0);
   const map = s.buttonMap ?? Array.from({length:16}, (_, i) => i + 1);
   if (!Array.isArray(map) || map.length !== 16 || new Set(map).size !== 16 ||
       !map.every(n => Number.isInteger(n) && n >= 1 && n <= 16)) throw new RangeError('Mapa de botões inválido.');
@@ -96,6 +95,18 @@ function encodeProfile(profile, registerCount = REGISTER_COUNT) {
   if (registerCount === REGISTER_COUNT) regs.push(...extra);
   if (regs.length !== registerCount) throw new Error('Versão do protocolo inconsistente.');
   return regs;
+}
+
+// Same CRC-16 as Config.h over the signed 16-bit registers in AVR byte order.
+function profileCrc(regs) {
+  let crc = 0xffff;
+  for (const word of regs) {
+    for (const byte of [word & 255, (word >> 8) & 255]) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; ++bit) crc = (crc >>> 1) ^ ((crc & 1) ? 0xa001 : 0);
+    }
+  }
+  return crc;
 }
 
 function profileFrames(profile, registerCount) {
@@ -125,4 +136,4 @@ function deviceErrorMessage(error, { operation = error?.operation || 'open' } = 
   if (/file not found|cannot find|no such file|port is not open|invalid handle/i.test(message)) return 'A porta USB ficou indisponível. A reconexão será tentada automaticamente quando ela retornar.';
   return message;
 }
-module.exports = { PROTOCOL, DEVICE, REGISTER_COUNT, LEGACY_COUNT, encodeProfile, profileFrames, protocolErrors, deviceErrorMessage };
+module.exports = { PROTOCOL, DEVICE, REGISTER_COUNT, LEGACY_COUNT, encodeProfile, profileCrc, profileFrames, protocolErrors, deviceErrorMessage };

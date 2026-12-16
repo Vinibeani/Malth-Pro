@@ -6,6 +6,7 @@ app.setPath('userData', path.join(root, 'firmware/build/autoconnect-ui-profile')
 app.disableHardwareAcceleration();
 const profiles = [], commands = [];
 let connectClicks = 0;
+for (const channel of ['shortcut:get', 'shortcut:capture']) ipcMain.handle(channel, () => null);
 ipcMain.handle('device:connect', () => { ++connectClicks; return {}; });
 ipcMain.handle('device:send-profile', (_event, profile) => { profiles.push(profile); return { sent: true, applied: true, forceEnabled: true }; });
 ipcMain.handle('device:command', (_event, command) => { commands.push(command); return {}; });

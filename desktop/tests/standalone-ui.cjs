@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 
 const root = path.resolve(__dirname, '../..');
 const profiles = [];
+let matches = false;
+ipcMain.handle('device:check-profile', () => matches);
 app.setPath('userData', path.join(root, 'firmware/build/standalone-ui-profile'));
 app.disableHardwareAcceleration();
 for (const name of ['shortcut:get', 'shortcut:set', 'shortcut:capture', 'device:connect', 'device:command']) {
@@ -22,6 +24,14 @@ app.whenReady().then(async () => {
     await window.loadFile(path.join(root, 'malth-control/index.html'));
     window.webContents.send('device:state', { state: 'connected', ffbAuto: true });
     await wait();
+    const status = () => window.webContents.executeJavaScript("document.querySelector('#saveState').textContent");
+    window.webContents.send('device:state', { state: 'connected', ffbAuto: true, canCheck: true });
+    await wait();
+    assert.equal(await status(), 'Perfil diferente na placa');
+    matches = true;
+    window.webContents.send('device:state', { state: 'connected', ffbAuto: true, canCheck: true });
+    await wait();
+    assert.equal(await status(), 'Perfil conferido');
     assert.equal(profiles.length, 0, 'Opening the app must preserve the board profile.');
     await window.webContents.executeJavaScript("document.querySelector('#saveProfile').click()");
     await wait();

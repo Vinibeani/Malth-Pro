@@ -98,7 +98,7 @@ app.whenReady().then(async () => {
     await win.webContents.executeJavaScript(`document.querySelector('#saveProfile').click();`);
     await new Promise((resolve) => setTimeout(resolve, 80));
     assert(Math.abs(profiles.at(-1).pedalCalibration.accel.min - 258 / 1023 * 100) < 0.1);
-    assert.equal(await win.webContents.executeJavaScript(`document.querySelector('#saveState').textContent`), 'Salvo');
+    assert.equal(await win.webContents.executeJavaScript(`document.querySelector('#saveState').textContent`), 'Salvo no Arduino');
     assert.equal(encodeProfile(profiles.at(-1))[6], 3);
     await win.webContents.executeJavaScript(`document.querySelector('#centerButton').click(); document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));`);
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -134,15 +134,13 @@ app.whenReady().then(async () => {
       change('curvePedal','accel'); change('curvePreset','progressive'); change('deadStart','10'); change('deadEnd','15');
       byId('mapButtons').click();
       const select=byId('advancedFields').querySelector('select'); select.value='5'; select.dispatchEvent(new Event('change'));
-      byId('advancedDone').click(); byId('fineForce').click();
-      const gain=byId('advancedFields').querySelector('[data-setting="gainTriangleCfg"]'); gain.value=45; gain.dispatchEvent(new Event('input',{bubbles:true}));
       byId('advancedDone').click(); byId('saveProfile').click();
       byId('connectButton').click(); byId('diagPanel').open=true;
     }`);
     await new Promise(resolve=>setTimeout(resolve,180));
     const advanced=profiles.at(-1).settings;
     assert.deepEqual([advanced.accelPoint50,advanced.brakeLin50Cfg,advanced.clutchPoint50],[256,256,512]);
-    assert.deepEqual([advanced.accelDzBotCfg,advanced.accelDzTopCfg,advanced.gainTriangleCfg],[10,15,45]);
+    assert.deepEqual([advanced.accelDzBotCfg,advanced.accelDzTopCfg],[10,15]);
     assert.deepEqual(advanced.buttonMap.slice(0,5),[5,2,3,4,1]);
     assert.match(await win.webContents.executeJavaScript("document.getElementById('diagReadout').textContent"), /128 recebidos · 2 rejeitados/);
     const editor = await win.webContents.executeJavaScript(`(() => {
@@ -161,11 +159,13 @@ app.whenReady().then(async () => {
         footerBelow:rect('.linearity-actions').top >= rect('.linearity-graph').bottom-1,
         wideChart:rect('.linearity-chart-area').width > rect('#linearityPanel').width*.85};
       document.querySelector('[data-tab="output"]').click();
-      const preset=rect('#ffbPreset'), fine=rect('#fineForce');
-      return {values, ...layout, adjacent:preset.right <= fine.left && Math.abs(preset.top-fine.top)<2 && preset.width < 80};
+      const preset=rect('#ffbPreset');
+      return {values, ...layout, direct:!el('fineForce') && !document.querySelector('[data-setting="constantScaleCfg"]') &&
+        document.querySelectorAll('.effect-hint').length===3 && preset.width > 80 &&
+        [...document.querySelectorAll('.effect-card')].every(c => c.scrollHeight <= c.clientHeight+1)};
     })()`);
     assert.deepEqual(editor, {values:['progressive','linear','smooth','custom','progressive','linear'],
-      fixed:true,sliders:0,footerBelow:true,wideChart:true,adjacent:true});
+      fixed:true,sliders:0,footerBelow:true,wideChart:true,direct:true});
     fs.writeFileSync(path.join(root, 'firmware/build/ui-smoke-result.json'), JSON.stringify({ passed: true, optionalPedals: 'disabled-zero / enabled-live / disabled-zero', state: before,brakePreview }, null, 2));
     console.log('Interface Electron: pedais opcionais desabilitados zerados; habilitados com leitura real; mascara enviada ao firmware correta. Calibracao, conexao e comandos aprovados.');
     app.exit(0);

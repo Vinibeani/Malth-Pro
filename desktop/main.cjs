@@ -46,7 +46,7 @@ function rememberedDevice() {
 function publishDeviceState(state, detail = '') {
   if (detail && ['disconnected', 'error'].includes(state)) lastFailure = detail;
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send('device:state', { state, detail, lastFailure, ffbAuto: deviceLink?.ffbAuto === true,
+  mainWindow.webContents.send('device:state', { state, detail, lastFailure, ffbAuto: deviceLink?.ffbAuto === true, canCheck: deviceLink?.canCheck === true,
     firmware: state === 'connected' ? deviceLink?.firmware : null });
 }
 
@@ -168,6 +168,7 @@ ipcMain.on('window:minimize', () => mainWindow?.minimize());
 ipcMain.on('window:close', () => mainWindow?.close());
 ipcMain.handle('device:connect', () => selectAndConnectDevice());
 ipcMain.handle('device:diagnostics', async () => deviceLink?.connected ? devicePort.readDiagnostics() : null);
+ipcMain.handle('device:check-profile', (_event, profile) => deviceLink?.connected ? deviceLink.checkProfile(profile) : null);
 ipcMain.handle('device:send-profile', (_event, profile, options) => sendProfileToDevice(profile, options));
 ipcMain.handle('device:command', (_event, command) => {
   if (!['CENTER', 'ARM', 'DISARM'].includes(command)) throw new TypeError('Comando invÃ¡lido.');

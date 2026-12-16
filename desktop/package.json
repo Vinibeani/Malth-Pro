@@ -1,6 +1,6 @@
 {
   "name": "malth-pro-desktop",
-  "version": "1.5.9",
+  "version": "1.5.10",
   "private": true,
   "description": "Malth Pro para Windows",
   "productName": "Malth Pro",
@@ -41,8 +41,8 @@
     ],
     "extraResources": [
       {
-        "from": "../firmware/releases/Malth Pro-v0.2.8.hex",
-        "to": "firmware/Malth Pro-v0.2.8.hex"
+        "from": "../firmware/releases/Malth Pro-v0.2.9.hex",
+        "to": "firmware/Malth Pro-v0.2.9.hex"
       },
       {
         "from": "../firmware/README.md",

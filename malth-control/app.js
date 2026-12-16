@@ -11,6 +11,7 @@
   let activeGamepadId = '';
   let lastConnectionLabel = '';
   let nativeDeviceConnected = false;
+  let profileRevision = 0;
   let nativeState = null;
   let nativeStateTime = 0;
   let latestShifterPosition = null;
@@ -109,7 +110,7 @@
     ...brakeCurveDefaults,
     ...Object.fromEntries(['accel','clutch'].flatMap(pedal => Array.from({length:10}, (_, i) =>
       [pointKey(pedal, (i+1)*10), Math.round((i+1)*1023/10)]))),
-    handbrakeDzBotCfg: 0, handbrakeDzTopCfg: 0, constantFilterCfg: 0,
+    handbrakeDzBotCfg: 0, handbrakeDzTopCfg: 0,
     buttonMap: Array.from({length:16}, (_, i) => i + 1),
     enableClutchCfg: false,
     clutchDzTopCfg: 0,
@@ -135,17 +136,12 @@
     desktopEffectForceCfg: 0,
     enableAutoCenterCfg: false,
     autoCenterCoefficientCfg: 45,
-    gainConstantCfg: 70,
-    gainSineCfg: 50,
-    gainSpringCfg: 50,
-    gainSquareCfg: 100,
+    gainConstantCfg: 100,
+    gainSineCfg: 100,
+    gainSpringCfg: 100,
     gainFrictionCfg: 100,
-    gainDamperCfg: 50,
-    gainTriangleCfg: 100,
-    gainInertiaCfg: 50,
-    constantScaleCfg: 50,
-    springScaleCfg: 50,
-    sineScaleCfg: 50,
+    gainDamperCfg: 100,
+    gainInertiaCfg: 100,
     damperFilterCfg: 20,
     frictionFilterCfg: 20,
     inertiaFilterCfg: 20,
@@ -164,7 +160,6 @@
     xMaxCfg: 1023,
     yMinCfg: 0,
     yMaxCfg: 1023,
-    effilterCfg: 0,
     ...shifterGearDefaults,
     vescUartMode: 0,
     vescCurrent: '',
@@ -173,9 +168,9 @@
   };
 
   const effectOptions = [
-    { group: 'forceEffects', name: 'Força constante', force: 'gainConstantCfg', adjustment: 'constantScaleCfg', label: 'Escala' },
-    { group: 'forceEffects', name: 'Força de mola', force: 'gainSpringCfg', adjustment: 'springScaleCfg', label: 'Escala' },
-    { group: 'forceEffects', name: 'Força senoidal', force: 'gainSineCfg', adjustment: 'sineScaleCfg', label: 'Escala' },
+    { group: 'forceEffects', name: 'Força constante', force: 'gainConstantCfg', hint: 'Reproduz as variações da pista enviadas pelo jogo.' },
+    { group: 'forceEffects', name: 'Força de mola', force: 'gainSpringCfg', hint: 'Regula a força de retorno enviada pelo jogo.' },
+    { group: 'forceEffects', name: 'Força senoidal', force: 'gainSineCfg', hint: 'Regula as vibrações senoidais enviadas pelo jogo.' },
     { group: 'filterEffects', name: 'Amortecimento', force: 'gainDamperCfg', adjustment: 'damperFilterCfg', label: 'Filtro' },
     { group: 'filterEffects', name: 'Força de atrito', force: 'gainFrictionCfg', adjustment: 'frictionFilterCfg', label: 'Filtro' },
     { group: 'filterEffects', name: 'Força de inércia', force: 'gainInertiaCfg', adjustment: 'inertiaFilterCfg', label: 'Filtro' },
@@ -185,10 +180,8 @@
   const userErrorMessage = (error) => String(error?.message || 'Não foi possível concluir a operação.')
     .replace(/^Error invoking remote method '[^']+': (?:[A-Za-z]*Error): /, '');
   const gainDefaults = {
-    gainSquareCfg: 100, gainTriangleCfg: 100, constantFilterCfg: 0,
-    gainConstantCfg: 70, gainSpringCfg: 50, gainSineCfg: 50,
-    constantScaleCfg: 50, springScaleCfg: 50, sineScaleCfg: 50,
-    gainDamperCfg: 50, gainFrictionCfg: 100, gainInertiaCfg: 50,
+    gainConstantCfg: 100, gainSpringCfg: 100, gainSineCfg: 100,
+    gainDamperCfg: 100, gainFrictionCfg: 100, gainInertiaCfg: 100,
     damperFilterCfg: 20, frictionFilterCfg: 20, inertiaFilterCfg: 20,
   };
 
@@ -459,6 +452,7 @@
   }
 
   function markDirty() {
+    ++profileRevision;
     dirty = true;
     $('#saveState').textContent = 'Alterações pendentes';
     $('#saveState').classList.add('is-dirty');
@@ -480,7 +474,14 @@
       effectOptions.filter((effect) => effect.group === group).forEach((effect) => {
         const card = document.createElement('section');
         card.className = 'panel effect-card';
-        card.innerHTML = `<div class="effect-head"><span>${effect.name}</span><span><b data-value="${effect.force}"></b>%</span></div><input class="range-input" type="range" min="0" max="100" data-setting="${effect.force}" aria-label="${effect.name}"><div class="effect-secondary"><span>${effect.label}</span><span><b data-value="${effect.adjustment}"></b>%</span></div><input class="range-input" type="range" min="0" max="100" data-setting="${effect.adjustment}" aria-label="${effect.label} ${effect.name}">`;
+        card.innerHTML = `<div class="effect-head"><span>${effect.name}</span><span><b data-value="${effect.force}"></b>%</span></div><input class="range-input" type="range" min="0" max="100" data-setting="${effect.force}" aria-label="${effect.name}">`;
+        if (effect.adjustment) card.innerHTML += `<div class="effect-secondary"><span>${effect.label}</span><span><b data-value="${effect.adjustment}"></b>%</span></div><input class="range-input" type="range" min="0" max="100" data-setting="${effect.adjustment}" aria-label="${effect.label} ${effect.name}">`;
+        if (effect.hint) {
+          const note = document.createElement('p');
+          note.className = 'effect-hint';
+          note.textContent = effect.hint;
+          card.append(note);
+        }
         root.append(card);
       });
     });
@@ -1011,6 +1012,7 @@
   }
 
   async function sendActiveProfileToDevice(persist = false, profile = activeProfile) {
+    const revision = ++profileRevision;
     if (!nativeDeviceConnected || typeof window.malthDesktop?.sendProfile !== 'function') return null;
     try {
     $('#saveState').textContent = 'Enviando ao Arduino…';
@@ -1019,10 +1021,13 @@
       settings: clone(profile.settings),
       pedalCalibration: clone(profile.pedalCalibration),
     }, { persist });
-    if (result.applied) $('#saveState').textContent = result.persisted ? 'Salvo' : 'Aplicado ao Arduino';
+    if (revision === profileRevision && !dirty) {
+      $('#saveState').textContent = !result?.applied ? 'Perfil local · não aplicado' :
+        result.persisted ? 'Salvo no Arduino' : 'Aplicado ao Arduino';
+    }
     return result;
     } catch (error) {
-      $('#saveState').textContent = 'Perfil local · não aplicado';
+      if (revision === profileRevision && !dirty) $('#saveState').textContent = 'Perfil local · não aplicado';
       showToast(userErrorMessage(error));
       return null;
     }
@@ -1031,6 +1036,7 @@
   $('#aboutAppVersion').textContent = $('#appVersion').textContent.replace(/^v/, '');
 
   window.malthDesktop?.onDeviceState((event) => {
+    const revision = ++profileRevision;
     nativeDeviceConnected = event.state === 'connected';
     $('#detectedFirmware').textContent = nativeDeviceConnected && typeof event.firmware === 'string'
       ? event.firmware : 'Aguardando conexão';
@@ -1039,13 +1045,26 @@
       $('#connectionFailure').textContent = `Última falha: ${event.lastFailure}`;
     }
     if (event.state === 'connected' && event.ffbAuto === true) {
-      if (!dirty) $('#saveState').textContent = 'Perfil gravado na placa em uso';
+      if (!dirty) {
+        $('#saveState').textContent = 'Perfil da placa em uso';
+        if (event.canCheck && window.malthDesktop?.checkProfile) {
+          const display = text => {
+            if (!dirty && revision === profileRevision) $('#saveState').textContent = text;
+          };
+          window.malthDesktop.checkProfile(clone(activeProfile)).then(matches =>
+            display(matches ? 'Perfil conferido' : 'Perfil diferente na placa')
+          ).catch(() => display('Perfil não conferido'));
+        }
+      }
     } else if (event.state === 'connected') {
       // Reconnect with saved values; keep any unsaved draft visible for editing.
       const saved = profiles.find((profile) => profile.id === activeProfile.id);
       sendActiveProfileToDevice(false, saved || profiles.find((profile) => profile.base) || profiles[0]);
     }
-    if (!nativeDeviceConnected) { nativeState = null; pedalSamples.length = 0; }
+    if (!nativeDeviceConnected) {
+      nativeState = null; pedalSamples.length = 0;
+      if (!dirty) $('#saveState').textContent = 'Sem conexão';
+    }
     renderMotorState();
     if (event.state === 'error') showToast(`USB: ${event.detail || 'não foi possível comunicar com o Arduino.'}`);
   });
@@ -1082,8 +1101,12 @@
     if (persistProfiles()) {
       clearShifterCalibration();
       const result = await sendActiveProfileToDevice(true);
-      if (nativeDeviceConnected && !result?.applied) { renderSettings(); return false; }
-      showToast('Salvo');
+      if (dirty) return false;
+      if (!result?.persisted) {
+        $('#saveState').textContent = 'Salvo só no computador';
+        if (nativeDeviceConnected) { renderSettings(); return false; }
+        showToast('Salvo só no computador');
+      } else showToast('Salvo no Arduino');
     }
     renderSettings();
     return !dirty;
@@ -1475,16 +1498,6 @@
     return $('#advancedFields');
   }
   $('#advancedDone').onclick = () => $('#advancedDialog').close();
-  $('#fineForce').onclick = () => {
-    const root = openAdvanced('Ajuste fino do Force Feedback');
-    for (const [key, text] of [['gainSquareCfg','Onda quadrada'],['gainTriangleCfg','Onda triangular'],['constantFilterCfg','Filtro da força constante']]) {
-      const label = document.createElement('label'); label.textContent = text+' (%)';
-      const input = document.createElement('input'); input.type='range'; input.min=0; input.max=100;
-      input.dataset.setting=key; input.value=activeProfile.settings[key];
-      const out = document.createElement('output'); out.dataset.value=key; out.textContent=input.value;
-      label.append(input,out); root.append(label);
-    }
-  };
   $('#mapButtons').onclick = () => {
     const root = openAdvanced('Botão físico → botão USB');
     const map = activeProfile.settings.buttonMap;
@@ -1514,6 +1527,7 @@
     event.target.value = '';
   });
   $('#resetGains')?.addEventListener('click', () => {
+    activeProfile.settings.ffbPresetCfg = 'Manual';
     Object.entries(gainDefaults).forEach(([key, value]) => { activeProfile.settings[key] = value; });
     renderSettings();
     markDirty();
